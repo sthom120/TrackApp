@@ -175,3 +175,150 @@
     grid-template-columns: repeat(2, 1fr);
   }
 }
+
+.daily-log-form {
+  display: grid;
+  gap: 20px;
+  margin-top: 28px;
+  padding: 22px;
+  border: 1px solid #eadfd4;
+  border-radius: 24px;
+  background: #faf8f5;
+}
+
+.form-heading h2 {
+  margin: 0;
+  font-size: 1.35rem;
+}
+
+.form-heading p {
+  margin: 8px 0 0;
+  font-size: 0.95rem;
+}
+
+.form-question {
+  display: grid;
+  gap: 10px;
+  padding: 18px;
+  border: 1px solid #eadfd4;
+  border-radius: 20px;
+  background: #ffffff;
+}
+
+.question-label {
+  display: block;
+  font-weight: 800;
+  color: #25211d;
+}
+
+.question-helper {
+  display: block;
+  margin-top: 4px;
+  font-size: 0.9rem;
+  color: #6f665d;
+}
+
+.scale-row {
+  display: grid;
+  grid-template-columns: auto 1fr auto;
+  gap: 12px;
+  align-items: center;
+}
+
+.scale-row input[type="range"] {
+  width: 100%;
+}
+
+.scale-value,
+.scale-descriptor {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+.scale-descriptor {
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: #f6f3ef;
+  color: #4f4943;
+}
+
+.choice-grid {
+  display: grid;
+  gap: 10px;
+}
+
+.choice-option {
+  display: flex;
+  gap: 10px;
+  align-items: center;
+  padding: 12px;
+  border: 1px solid #eadfd4;
+  border-radius: 16px;
+  background: #faf8f5;
+  cursor: pointer;
+}
+
+.choice-option.selected {
+  border-color: #25211d;
+  background: #f1ebe5;
+  font-weight: 800;
+}
+
+.choice-option input {
+  accent-color: #25211d;
+}
+
+textarea {
+  width: 100%;
+  resize: vertical;
+  padding: 12px;
+  border: 1px solid #d8cbc0;
+  border-radius: 16px;
+  font: inherit;
+  line-height: 1.5;
+  color: #25211d;
+  background: #ffffff;
+}
+
+textarea:focus,
+.scale-row input:focus-visible {
+  outline: 3px solid #9f8d7c;
+  outline-offset: 3px;
+}
+
+.primary-button {
+  min-height: 52px;
+  padding: 14px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #25211d;
+  color: #ffffff;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.primary-button:hover {
+  background: #3b352f;
+}
+
+.primary-button:focus-visible {
+  outline: 3px solid #9f8d7c;
+  outline-offset: 3px;
+}
+
+.saved-log-card {
+  margin-top: 24px;
+  padding: 22px;
+  border-radius: 24px;
+  background: #ffffff;
+  border: 2px solid #d8cbc0;
+}
+
+.saved-log-card h2 {
+  margin: 0 0 12px;
+}
+
+.saved-log-card p {
+  margin: 8px 0;
+}
