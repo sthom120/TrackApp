@@ -1,11 +1,48 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import DailyLogForm from "../components/DailyLogForm";
 import QuickSymptomLogForm from "../components/QuickSymptomLogForm";
 
+import {
+  getRecentDailyLogs,
+  getRecentSymptomEvents,
+  saveDailyLog,
+  saveSymptomEvent,
+} from "../data/traceDb";
+
 function TodayPage() {
   const [savedDailyLog, setSavedDailyLog] = useState(null);
   const [savedSymptomEvent, setSavedSymptomEvent] = useState(null);
+  const [recentDailyLogs, setRecentDailyLogs] = useState([]);
+  const [recentSymptomEvents, setRecentSymptomEvents] = useState([]);
+
+  useEffect(() => {
+    async function loadRecentLogs() {
+      const dailyLogs = await getRecentDailyLogs();
+      const symptomEvents = await getRecentSymptomEvents();
+
+      setRecentDailyLogs(dailyLogs);
+      setRecentSymptomEvents(symptomEvents);
+    }
+
+    loadRecentLogs();
+  }, []);
+
+  async function handleSaveDailyLog(dailyLog) {
+    await saveDailyLog(dailyLog);
+    setSavedDailyLog(dailyLog);
+
+    const dailyLogs = await getRecentDailyLogs();
+    setRecentDailyLogs(dailyLogs);
+  }
+
+  async function handleSaveSymptomEvent(symptomEvent) {
+    await saveSymptomEvent(symptomEvent);
+    setSavedSymptomEvent(symptomEvent);
+
+    const symptomEvents = await getRecentSymptomEvents();
+    setRecentSymptomEvents(symptomEvents);
+  }
 
   return (
     <section className="page">
@@ -18,8 +55,8 @@ function TodayPage() {
       </p>
 
       <div className="today-forms">
-        <DailyLogForm onSave={setSavedDailyLog} />
-        <QuickSymptomLogForm onSave={setSavedSymptomEvent} />
+        <DailyLogForm onSave={handleSaveDailyLog} />
+        <QuickSymptomLogForm onSave={handleSaveSymptomEvent} />
       </div>
 
       {savedDailyLog && (
@@ -97,6 +134,54 @@ function TodayPage() {
           )}
         </article>
       )}
+
+      <div className="recent-log-section">
+        <h2>Recent saved entries</h2>
+
+        <div className="recent-log-grid">
+          <article className="recent-log-card">
+            <h3>Daily logs</h3>
+
+            {recentDailyLogs.length === 0 ? (
+              <p>No daily logs saved yet.</p>
+            ) : (
+              <ul>
+                {recentDailyLogs.map((log) => (
+                  <li key={log.id}>
+                    <strong>{log.date}</strong>
+                    <br />
+                    Pain: {log.answers["pain-severity"]}/10, Energy:{" "}
+                    {log.answers["energy-level"]}/10
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+
+          <article className="recent-log-card">
+            <h3>Symptom events</h3>
+
+            {recentSymptomEvents.length === 0 ? (
+              <p>No symptom events saved yet.</p>
+            ) : (
+              <ul>
+                {recentSymptomEvents.map((event) => (
+                  <li key={event.id}>
+                    <strong>{event.symptomName}</strong>
+                    <br />
+                    {new Date(event.startedAt).toLocaleString([], {
+                      dateStyle: "medium",
+                      timeStyle: "short",
+                    })}
+                    <br />
+                    Severity: {event.severity}/10
+                  </li>
+                ))}
+              </ul>
+            )}
+          </article>
+        </div>
+      </div>
     </section>
   );
 }

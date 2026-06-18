@@ -425,3 +425,53 @@ input[type="time"]:focus {
 .today-forms .quick-log-form {
   margin-top: 0;
 }
+
+.recent-log-section {
+  margin-top: 28px;
+  padding: 22px;
+  border-radius: 24px;
+  background: #faf8f5;
+  border: 1px solid #eadfd4;
+}
+
+.recent-log-section h2 {
+  margin: 0 0 16px;
+  font-size: 1.35rem;
+}
+
+.recent-log-grid {
+  display: grid;
+  gap: 16px;
+}
+
+.recent-log-card {
+  padding: 18px;
+  border-radius: 20px;
+  background: #ffffff;
+  border: 1px solid #eadfd4;
+}
+
+.recent-log-card h3 {
+  margin: 0 0 12px;
+  font-size: 1rem;
+}
+
+.recent-log-card ul {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding-left: 20px;
+  color: #4f4943;
+  line-height: 1.5;
+}
+
+.recent-log-card p {
+  margin: 0;
+  font-size: 0.95rem;
+}
+
+@media (min-width: 760px) {
+  .recent-log-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+}
