@@ -1,25 +1,42 @@
+import { useState } from "react";
 import "./App.css";
 
+import BottomNav from "./components/BottomNav";
+
+import TodayPage from "./pages/TodayPage";
+import TimelinePage from "./pages/TimelinePage";
+import InsightsPage from "./pages/InsightsPage";
+import ReportPage from "./pages/ReportPage";
+import SetupPage from "./pages/SetupPage";
+import MorePage from "./pages/MorePage";
+
+const pages = {
+  today: TodayPage,
+  timeline: TimelinePage,
+  insights: InsightsPage,
+  report: ReportPage,
+  setup: SetupPage,
+  more: MorePage,
+};
+
 function App() {
+  const [activePage, setActivePage] = useState("today");
+
+  const ActivePage = pages[activePage];
+
   return (
-    <main className="app">
-      <section className="hero-card">
-        <p className="eyebrow">Trace</p>
+    <div className="app-shell">
+      <header className="app-header">
+        <p className="app-name">Trace</p>
+        <p className="app-tagline">Flexible symptom logging</p>
+      </header>
 
-        <h1>Flexible symptom logging for clearer doctor conversations.</h1>
+      <main className="app-main">
+        <ActivePage />
+      </main>
 
-        <p className="intro">
-          Trace helps people record symptoms, daily experiences, quick health
-          events, and possible patterns over time.
-        </p>
-
-        <p className="disclaimer">
-          Trace does not diagnose, treat, or provide medical advice. It is a
-          logging tool to help you discuss your experiences with a qualified
-          health professional.
-        </p>
-      </section>
-    </main>
+      <BottomNav activePage={activePage} onPageChange={setActivePage} />
+    </div>
   );
 }
 
