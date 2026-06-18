@@ -322,3 +322,55 @@ textarea:focus,
 .saved-log-card p {
   margin: 8px 0;
 }
+
+.mode-toggle {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 8px;
+  padding: 6px;
+  border: 1px solid #eadfd4;
+  border-radius: 999px;
+  background: #ffffff;
+}
+
+.mode-button {
+  min-height: 44px;
+  padding: 10px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: #6f665d;
+  font: inherit;
+  font-weight: 800;
+  cursor: pointer;
+}
+
+.mode-button.active {
+  background: #25211d;
+  color: #ffffff;
+}
+
+.mode-button:hover {
+  background: #f3ede7;
+  color: #25211d;
+}
+
+.mode-button.active:hover {
+  background: #25211d;
+  color: #ffffff;
+}
+
+.mode-button:focus-visible {
+  outline: 3px solid #9f8d7c;
+  outline-offset: 3px;
+}
+
+.mode-helper {
+  margin: -8px 0 0;
+  padding: 12px 14px;
+  border-radius: 16px;
+  background: #f1ebe5;
+  font-size: 0.95rem;
+  color: #4f4943;
+}
+

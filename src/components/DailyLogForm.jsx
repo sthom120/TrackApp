@@ -29,6 +29,19 @@ function createInitialAnswers() {
 
 function DailyLogForm({ onSave }) {
   const [answers, setAnswers] = useState(createInitialAnswers);
+  const [loggingMode, setLoggingMode] = useState("standard");
+
+  const visibleQuestions = dailyQuestions.filter((question) => {
+    if (!question.isActive) {
+      return false;
+    }
+
+    if (loggingMode === "low-energy") {
+      return question.importance === "essential";
+    }
+
+    return true;
+  });
 
   function updateAnswer(questionId, value) {
     setAnswers((currentAnswers) => ({
@@ -62,9 +75,39 @@ function DailyLogForm({ onSave }) {
         </p>
       </div>
 
-      {dailyQuestions
-        .filter((question) => question.isActive)
-        .map((question) => {
+            <div className="mode-toggle" aria-label="Choose logging mode">
+        <button
+          type="button"
+          className={
+            loggingMode === "standard"
+              ? "mode-button active"
+              : "mode-button"
+          }
+          onClick={() => setLoggingMode("standard")}
+        >
+          Standard
+        </button>
+
+        <button
+          type="button"
+          className={
+            loggingMode === "low-energy"
+              ? "mode-button active"
+              : "mode-button"
+          }
+          onClick={() => setLoggingMode("low-energy")}
+        >
+          Low energy
+        </button>
+      </div>
+
+      <p className="mode-helper">
+        {loggingMode === "low-energy"
+          ? `Low energy mode is showing ${visibleQuestions.length} essential questions only.`
+          : `Standard mode is showing ${visibleQuestions.length} active questions.`}
+      </p>
+
+            {visibleQuestions.map((question) => {
           if (question.type === "scale") {
             return (
               <ScaleQuestion
