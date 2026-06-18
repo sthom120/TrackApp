@@ -1,16 +1,16 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 
 import ChoiceQuestion from "./ChoiceQuestion";
 import ScaleQuestion from "./ScaleQuestion";
 import TextQuestion from "./TextQuestion";
 
-import { dailyQuestions } from "../data/dailyQuestions";
+import { getDailyQuestions } from "../data/traceDb";
 import { scaleGuides } from "../data/scaleGuides";
 
-function createInitialAnswers() {
+function createInitialAnswers(questions) {
   const answers = {};
 
-  dailyQuestions.forEach((question) => {
+  questions.forEach((question) => {
     if (question.type === "scale") {
       answers[question.id] = 5;
     }
@@ -28,10 +28,24 @@ function createInitialAnswers() {
 }
 
 function DailyLogForm({ onSave }) {
-  const [answers, setAnswers] = useState(createInitialAnswers);
+  const [questions, setQuestions] = useState([]);
+  const [answers, setAnswers] = useState({});
   const [loggingMode, setLoggingMode] = useState("standard");
+  const [isLoading, setIsLoading] = useState(true);
 
-  const visibleQuestions = dailyQuestions.filter((question) => {
+  useEffect(() => {
+    async function loadQuestions() {
+      const savedQuestions = await getDailyQuestions();
+
+      setQuestions(savedQuestions);
+      setAnswers(createInitialAnswers(savedQuestions));
+      setIsLoading(false);
+    }
+
+    loadQuestions();
+  }, []);
+
+  const visibleQuestions = questions.filter((question) => {
     if (!question.isActive) {
       return false;
     }
@@ -62,7 +76,15 @@ function DailyLogForm({ onSave }) {
     };
 
     onSave(dailyLog);
-    setAnswers(createInitialAnswers());
+    setAnswers(createInitialAnswers(questions));
+  }
+
+  if (isLoading) {
+    return (
+      <div className="daily-log-form">
+        <p>Loading daily check-in questions...</p>
+      </div>
+    );
   }
 
   return (
@@ -75,7 +97,7 @@ function DailyLogForm({ onSave }) {
         </p>
       </div>
 
-            <div className="mode-toggle" aria-label="Choose logging mode">
+      <div className="mode-toggle" aria-label="Choose logging mode">
         <button
           type="button"
           className={
@@ -107,7 +129,10 @@ function DailyLogForm({ onSave }) {
           : `Standard mode is showing ${visibleQuestions.length} active questions.`}
       </p>
 
-            {visibleQuestions.map((question) => {
+      {visibleQuestions.length === 0 ? (
+        <p>No active daily questions. You can reactivate questions in Setup.</p>
+      ) : (
+        visibleQuestions.map((question) => {
           if (question.type === "scale") {
             return (
               <ScaleQuestion
@@ -143,7 +168,8 @@ function DailyLogForm({ onSave }) {
           }
 
           return null;
-        })}
+        })
+      )}
 
       <button className="primary-button" type="submit">
         Save daily log
