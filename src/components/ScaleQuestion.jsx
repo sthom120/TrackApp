@@ -36,6 +36,20 @@ function ScaleQuestion({ question, value, onChange, scaleGuide }) {
       {selectedDescriptor && (
         <p className="scale-descriptor">{selectedDescriptor.label}</p>
       )}
+
+      {scaleGuide && (
+        <details className="inline-scale-guide">
+          <summary>View full scale guide</summary>
+
+          <ol>
+            {scaleGuide.descriptors.map((descriptor) => (
+              <li key={descriptor.value}>
+                <strong>{descriptor.value}</strong> — {descriptor.label}
+              </li>
+            ))}
+          </ol>
+        </details>
+      )}
     </div>
   );
 }
