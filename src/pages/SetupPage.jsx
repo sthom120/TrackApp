@@ -2,6 +2,9 @@ import { useEffect, useState } from "react";
 
 import { getDailyQuestions, updateDailyQuestion } from "../data/traceDb";
 
+import ScaleGuidePreview from "../components/ScaleGuidePreview";
+import { scaleGuides } from "../data/scaleGuides";
+
 function SetupPage() {
   const [questions, setQuestions] = useState([]);
   const [editingQuestionId, setEditingQuestionId] = useState(null);
