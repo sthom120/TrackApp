@@ -2,12 +2,19 @@ import { useState } from "react";
 import { symptoms, toggle } from "../data/options";
 import Tags from "../components/Tags";
 import SetupPage from "./SetupPage";
+import DataPrivacy from "../components/DataPrivacy";
 
-export default function MorePage({ preferences, prefer, questions }) {
+export default function MorePage({ preferences, prefer, questions, entries }) {
   const [custom, setCustom] = useState("");
   const { favourites, brief } = preferences;
   return <>
     <h1>More</h1>
+    <DataPrivacy entries={entries} preferences={preferences} prefer={prefer}/>
+    <details className="card">
+      <summary>Install Trace</summary>
+      <p>Open the HTTPS site online first. Android Chrome users can open the menu, choose Add to home screen and install. On iPhone, use Safari’s Share menu, choose Add to Home Screen, enable Open as Web App if offered and tap Add.</p>
+      <p>Open the installed app online once before going offline. Verify your entries appear there. Export JSON before changing browsers, devices or site addresses.</p>
+    </details>
     <h2>Logging preferences</h2>
     <div className="card stack">
       <label>Preferred check-in mode

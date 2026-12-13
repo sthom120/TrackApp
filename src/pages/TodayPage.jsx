@@ -2,6 +2,7 @@ import { Zap, BatteryLow, PersonStanding, Hand, Utensils, Orbit, Brain, Plus,
   Pill, ChevronRight, ArrowRight, ClipboardCheck, Clock3, Star, NotebookPen } from "lucide-react";
 import { answered, localDate, visibleQuestions } from "../data/records";
 import { entryDay } from "../data/traceDb";
+import { BackupReminder } from "../components/DataPrivacy";
 import { symptoms, title, formatDay } from "../data/options";
 
 const icons = [Zap, BatteryLow, PersonStanding, Hand, Utensils, Orbit, Brain, Plus];
@@ -56,5 +57,6 @@ export default function TodayPage({ questions, entries, preferences, now, open, 
         <small>{new Date(e.startedAt ?? e.updatedAt ?? e.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
       </button>)}
     </section>
+    <BackupReminder {...{ now, preferences, entries, drafts, navigate }}/>
   </>;
 }

@@ -65,3 +65,20 @@ details.card { padding-block: 6px; }
   .between h2 { font-size: 1.07rem; }
   .pair { grid-template-columns: 1fr; }
 }
+
+.trend { width: 100%; display: block; font-size: 14px; }
+.average { display: block; margin: 6px 0; font-size: 1.25rem; color: var(--teal); }
+.privacy, .report { overflow-wrap: anywhere; }
+.report h3 { margin-top: 14px; }
+.report p { white-space: pre-wrap; }
+.report-controls label.row { min-height: 44px; }
+.report-controls input[type="checkbox"] { flex: none; }
+
+@media print {
+  @page { margin: 15mm; }
+  :root, body { background: white; color: black; font-size: 10.5pt; }
+  body:has(.report) :is(header, nav, .report-controls, [role="status"], [role="alert"]) { display: none; }
+  .app-shell, .report { margin: 0; padding: 0; max-width: none; border: 0; }
+  .report h2, .report h3 { break-after: avoid; }
+  .report p { break-inside: avoid; }
+}

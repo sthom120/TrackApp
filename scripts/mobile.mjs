@@ -36,6 +36,11 @@ try {
     await page.goto(server.resolvedUrls.local[0]);
     await button("Pain").waitFor();
     await check("today");
+    await page.waitForFunction(() => navigator.serviceWorker.controller);
+    assert.equal(await page.evaluate(async () => (await navigator.serviceWorker.ready).scope), page.url());
+    await page.context().setOffline(true);
+    await page.reload();
+    await button("Pain").waitFor();
     const t = Date.now();
     await tap("Pain");
     await tap("Save symptom event");
@@ -86,8 +91,17 @@ try {
     await page.getByText("No matching entries.").waitFor();
     await tap("More");
     await check("settings");
+    await page.getByText("Data and privacy", { exact: true }).tap();
+    await check("privacy");
     await tap("Insights");
     await check("insights");
+    await page.getByText("0.0/10 · n = 1").waitFor();
+    await tap("Prepare appointment report");
+    await check("report");
+    await page.getByLabel("Questions or concerns").fill("Example question");
+    await page.emulateMedia({ media: "print" });
+    assert.equal(await page.locator("nav").isVisible(), false);
+    assert.ok((await page.pdf({ format: "A4" })).length > 1000);
     assert.deepEqual(errors, []);
     await page.close();
   }

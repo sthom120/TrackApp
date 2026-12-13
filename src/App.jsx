@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { liveQuery } from "dexie";
 import { Activity, ChevronLeft } from "lucide-react";
+import Updates from "./components/Updates";
 import "./App.css";
 import { db, readRecords, seedDailyQuestionsIfNeeded } from "./data/traceDb";
 import { localDate, localTime, newId } from "./data/records";
@@ -99,6 +100,7 @@ export default function App() {
       {editor && <button className="link" aria-label={"Back to " + page} onClick={() => navigate(page)}><ChevronLeft/>{page}</button>}
     </header>
     <main>
+      {import.meta.env.PROD && <Updates visible={!editor && page === "Today"}/>}
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
       {!data && !error && <p>Loading local records…</p>}

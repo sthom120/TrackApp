@@ -22,3 +22,13 @@ dist-ssr
 *.njsproj
 *.sln
 *.sw?
+
+# Private exports, generated reports and local previews
+trace-*.json
+*.csv
+*.pdf
+*.json.bak
+backups/
+screenshots/
+src/data/sampleLogs.js
+*.local/
