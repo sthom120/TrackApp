@@ -5,7 +5,7 @@ import ScaleQuestion from "./ScaleQuestion";
 import TextQuestion from "./TextQuestion";
 
 import { getDailyQuestions } from "../data/traceDb";
-import { scaleGuides } from "../data/scaleGuides";
+import { scaleGuides } from "../data/ScaleGuides";
 
 function createInitialAnswers(questions) {
   const answers = {};
