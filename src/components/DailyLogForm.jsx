@@ -74,7 +74,7 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
       </label>
       {editing && <small>Changing the date moves this entry. Use History to add a past check-in.</small>}
       {record?.legacy && <p>Older entry. Check the date and any prefilled 5/10 scores before saving.</p>}
-      {ambiguous ? <p>Multiple older entries exist for this day. Edit each separately in History.</p> : <>
+      {!date ? <p>Choose a check-in date to continue.</p> : ambiguous ? <p>Multiple older entries exist for this day. Edit each separately in History.</p> : <>
         <div className="segmented">{["Low energy", "Detailed"].map((name, i) =>
           <button key={name} type="button" aria-pressed={brief === !i} onClick={() => {
             setBrief(!i);

@@ -54,9 +54,10 @@ const eventDraft = {
   endTime: editableTime.optional(), dose: text.optional(), action: action.optional(),
   name: text.optional(), symptomName: text.optional(),
 };
+const recordStores = { daily: "dailyLogs", "symptom-event": "symptomEvents", treatment: "treatments" };
 const draft = z.discriminatedUnion("type", [
   z.object({ type: z.literal("daily"), id, date: editableDay, changes: answers,
-    definitions: snapshots.optional(), original: daily.nullish() }),
+    definitions: snapshots.optional(), original: daily.nullish(), time: text.optional() }),
   z.object({ ...eventDraft, type: z.literal("symptom-event"), original: symptom.nullish() }),
   z.object({ ...eventDraft, type: z.literal("treatment"), original: treatment.nullish() }),
 ]);
@@ -85,12 +86,26 @@ function validate(file) {
     if (days.has(log.date)) throw new Error("Duplicate check-in date.");
     days.add(log.date);
   }
-  for (const rows of Object.values(file.data)) {
-    for (const row of rows) {
-      for (const [key, value] of Object.entries(row.answers ?? row.changes ?? {})) {
-        const q = row.snapshots?.[key] ?? row.definitions?.[key];
-        if (value == null || value === "") continue;
-        if (q && (q.type === "scale") !== (typeof value === "number")) throw new Error("Invalid answer type.");
+  for (const event of file.data.symptomEvents) {
+    if (event.endedAt && (event.ongoing || Date.parse(event.endedAt) < Date.parse(event.startedAt))) {
+      throw new Error("Invalid event duration.");
+    }
+  }
+  const known = new Map(file.data.dailyQuestions.map(q => [q.id, q]));
+  for (const q of dailyQuestions) {
+    const imported = known.get(q.id);
+    if (imported && (imported.type !== q.type || imported.scaleId !== q.scaleId)) {
+      throw new Error("Incompatible standard question.");
+    }
+  }
+  for (const row of [...file.data.dailyLogs, ...file.data.drafts.filter(d => d.type === "daily")]) {
+    for (const [key, value] of Object.entries(row.answers ?? row.changes)) {
+      const q = row.snapshots?.[key] ?? row.definitions?.[key] ?? known.get(key);
+      if (value == null || value === "") continue;
+      if (q && (q.type === "scale") !== (typeof value === "number")) throw new Error("Invalid answer type.");
+      const standard = dailyQuestions.find(item => item.id === key);
+      if (standard && (standard.type !== q?.type || standard.scaleId !== q?.scaleId)) {
+        throw new Error("Incompatible answer definition.");
       }
     }
   }
@@ -122,6 +137,18 @@ export function parseBackup(json) {
   return file;
 }
 
+// Revision numbers are local to one journal. Two devices may independently
+// change the same record and produce different contents at the same revision.
+function draftConflict(row, local, incoming, plan, dates) {
+  if (!row.original) return row.type === "daily" && dates.has(row.date);
+  const store = recordStores[row.type];
+  const key = row.original.id;
+  const candidate = local[store].get(key) ?? (plan[store].add.includes(key)
+    && incoming[store].find(r => r.id === key));
+  return !candidate || canonical({ ...candidate, type: row.type }) !==
+    canonical({ ...row.original, type: row.type });
+}
+
 // Recalculate the plan under the write lock. A preview cannot authorise a
 // different set of replacements if another tab edits records meanwhile.
 export async function restore(file, approved = null, database = db) {
@@ -139,6 +166,7 @@ export async function restore(file, approved = null, database = db) {
       for (const row of file.data[k]) {
         const current = local[k].get(row.id);
         if (current && canonical(current) === canonical(row)) group.identical.push(row.id);
+        else if (k === "drafts" && draftConflict(row, local, file.data, plan, dates)) group.conflicts.push(row.id);
         else if (current && pristine && k === "dailyQuestions") group.replaceDefaults.push(row.id);
         else if (current || (k === "dailyLogs" && dates.has(row.date))) group.conflicts.push(row.id);
         else group.add.push(row.id);
@@ -169,7 +197,7 @@ export function recordsCsv(entries) {
   }
   return rows.map(row => row.map(value => {
     const s = String(value ?? "");
-    const safe = /^[\s\p{Cc}]*[=+@-]/u.test(s) ? "'" + s : s;
+    const safe = /^[\s\p{Cc}\p{Cf}]*[=+@-]/u.test(s.normalize("NFKC")) ? "'" + s : s;
     return '"' + safe.replaceAll('"', '""') + '"';
   }).join(",")).join("\r\n");
 }

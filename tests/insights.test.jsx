@@ -40,4 +40,9 @@ it("previews only selected sections, questions and symptom notes", () => {
   expect(report.getByText("My question")).toBeTruthy();
   fireEvent.click(view.getByLabelText("Check-ins and scores"));
   expect(report.queryByText(/Average pain/)).toBeNull();
+  fireEvent.click(view.getByLabelText("Symptoms and locations"));
+  expect(report.queryByText(/Optional note/)).toBeNull();
+  fireEvent.click(view.getByLabelText("Detailed records"));
+  expect(report.getByText("morning-stiffness")).toBeTruthy();
+  expect(report.queryByText("pain-severity")).toBeNull();
 });

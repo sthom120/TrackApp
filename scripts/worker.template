@@ -1,11 +1,11 @@
 const prefix = "trace-shell-" + self.registration.scope;
 const cacheName = prefix + "__VERSION__";
-const assets = __ASSETS__.map(path => new URL(path, self.registration.scope).href);
-const home = new URL("index.html", self.registration.scope).href;
+const home = self.registration.scope;
+const assets = new Map(__ASSETS__.map(([path, integrity]) => [new URL(path, home).href, integrity]));
 
 self.addEventListener("install", event => {
   event.waitUntil(caches.open(cacheName).then(cache =>
-    cache.addAll(assets.map(url => new Request(url, { cache: "reload" })))));
+    cache.addAll([...assets].map(([url, integrity]) => new Request(url, { cache: "reload", integrity })))));
 });
 
 // The old worker keeps running until all tabs close or the user accepts.
@@ -17,7 +17,8 @@ self.addEventListener("activate", event => {
   event.waitUntil((async () => {
     await self.clients.claim();
     for (const key of await caches.keys()) {
-      if (key.startsWith(prefix) && key !== cacheName) await caches.delete(key);
+      if (key.startsWith(prefix) && /^[a-f0-9]{64}$/.test(key.slice(prefix.length)) &&
+          key !== cacheName) await caches.delete(key);
     }
   })());
 });
@@ -26,7 +27,7 @@ self.addEventListener("fetch", event => {
   const request = event.request;
   if (request.method !== "GET" || !request.url.startsWith(self.registration.scope)) return;
   const url = request.mode === "navigate" ? home : request.url;
-  if (!assets.includes(url)) return;
+  if (!assets.has(url)) return;
   event.respondWith(caches.open(cacheName).then(async cache =>
     (await cache.match(url)) ?? fetch(request)));
 });

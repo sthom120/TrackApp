@@ -26,7 +26,7 @@ export default function RecordDetails({ record }) {
     {!!record.descriptors?.length && <p>{record.descriptors.join(", ")}</p>}
     {Object.entries(record.relief ?? {}).map(([item, effect]) => <p key={item}>{item} · {effect}</p>)}
     <time dateTime={record.startedAt}>{new Date(record.startedAt).toLocaleString()}</time>
-    {!/(Z|[+-]\d\d:\d\d)$/.test(record.startedAt) && <p>Older entry. Time zone unknown, shown as local time.</p>}
+    {!/(Z|[+-]\d\d:\d\d)$/.test(record.startedAt) && <p>Older entry. Time zone unknown, shown as local time. A 5/10 severity may have been prefilled.</p>}
     <p>Severity {record.severity == null ? "unanswered" : record.severity + "/10"}</p>
     {record.location && <p>Location · {record.location}</p>}
     {!!record.context?.length && <p>Context · {record.context.join(", ")}</p>}

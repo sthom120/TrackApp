@@ -1,12 +1,14 @@
 {
   "name": "trace-health-app",
   "private": true,
-  "version": "0.0.0",
+  "version": "1.0.0",
   "type": "module",
   "scripts": {
     "test": "vitest run",
     "dev": "vite",
     "build": "vite build",
+    "build:root": "vite build --mode root",
+    "preview:root": "vite preview --mode root",
     "lint": "eslint .",
     "preview": "vite preview"
   },

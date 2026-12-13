@@ -18,7 +18,7 @@ function initialFields(session, editing, now) {
     ongoing: editing?.ongoing ?? false, endDate: end ? localDate(end) : localDate(start),
     endTime: end ? localTime(end) : "", comments: editing?.comments ?? "",
     name: editing?.name ?? "", dose: editing?.dose ?? "", action: editing?.action ?? "Taken",
-    ...(session?.date ? session : {}),
+    ...(session?.date !== undefined ? session : {}),
   };
 }
 
@@ -90,7 +90,10 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
         saved = await saveTreatment(editing, { name: name.trim(), dose, action, startedAt, comments }, session.id);
       } else {
         if (!symptomName.trim()) throw new Error("Enter a symptom or event name.");
-        const endedAt = !ongoing && endTime ? eventInstant(endDate, endTime) : null;
+        const end = editing?.endedAt && new Date(editing.endedAt);
+        const unchangedEnd = end && endDate === localDate(end) && endTime === localTime(end);
+        const endedAt = ongoing || !endTime ? null :
+          unchangedEnd ? editing.endedAt : eventInstant(endDate, endTime);
         if (endedAt && new Date(endedAt) < new Date(startedAt)) throw new Error("End time must follow the start.");
         saved = await saveSymptomEvent(editing, {
           symptomName: symptomName.trim(), startedAt, severity, location, sites,

@@ -143,3 +143,10 @@ it("preserves the stored draft when a conflicting daily write is rejected", asyn
   expect(await db.drafts.get(draft.id)).toEqual(draft);
   await db.drafts.delete(draft.id);
 });
+
+it("rejects a second tab submitting the same new symptom draft", async () => {
+  const fields = { symptomName: "Example", startedAt: "2026-12-01T00:00:00Z" };
+  const writes = await Promise.allSettled([1,2].map(() => saveSymptomEvent(null, fields, "shared-draft")));
+  expect(writes.filter(w => w.status === "fulfilled")).toHaveLength(1);
+  expect(await db.symptomEvents.count()).toBe(1);
+});

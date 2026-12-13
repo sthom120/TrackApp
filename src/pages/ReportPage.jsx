@@ -11,7 +11,7 @@ export default function ReportPage({ stats: s, close }) {
   const [notes, setNotes] = useState([]);
   const [concerns, setConcerns] = useState("");
   const [full, patterns, symptoms, ongoing, treatments, details] = include;
-  const selected = s.symptoms.filter(e => notes.includes(e.id));
+  const selected = symptoms ? s.symptoms.filter(e => notes.includes(e.id)) : [];
   const rows = [...s.logs, ...s.symptoms, ...s.treatments];
   return <>
     <div className="report-controls">
@@ -24,14 +24,14 @@ export default function ReportPage({ stats: s, close }) {
         </label>)}
         <small>Detailed records include all fields for selected categories, except unselected symptom notes. Long histories may use extra pages.</small>
       </details>
-      <details className="card"><summary>Select symptom notes</summary>
+      {symptoms && <details className="card"><summary>Select symptom notes</summary>
         {!s.symptoms.some(e => e.comments) && <p>No notes in this period.</p>}
         {s.symptoms.filter(e => e.comments).map(e => <label key={e.id} className="row">
           <input type="checkbox" checked={notes.includes(e.id)}
             onChange={ev => setNotes(ev.target.checked ? [...notes,e.id] : notes.filter(id => id !== e.id))}/>
           {entryDay(e)} · {e.symptomName} · {e.comments}
         </label>)}
-      </details>
+      </details>}
       <label>Questions or concerns<textarea rows="3" value={concerns} onChange={e => setConcerns(e.target.value)}/></label>
       <small>Appointment text is temporary. Print or save it before leaving this page.</small>
       <p>Preview</p>
@@ -63,11 +63,13 @@ export default function ReportPage({ stats: s, close }) {
       {!!selected.length && <><h3>Selected symptom notes</h3>
         {selected.map(e => <p key={e.id}>{entryDay(e)} · {e.symptomName} · {e.comments}</p>)}</>}
       {concerns && <><h3>Appointment questions</h3><p>{concerns}</p></>}
-      {details && rows.filter(e => e.type === "daily" ? full && patterns : e.type === "treatment" ? treatments : symptoms)
+      {details && rows.filter(e => e.type === "daily" ? full || patterns : e.type === "treatment" ? treatments : symptoms)
         .map(e => <section key={e.type + e.id}>
           <h3>{entryDay(e)} · {e.name ?? e.symptomName ?? "Daily check-in"}</h3>
           {e.type === "treatment" && <p>{e.action} {e.dose}</p>}
-          <RecordDetails record={e.type === "symptom-event" ? { ...e, comments: "" } : e}/>
+          <RecordDetails record={e.type === "symptom-event" ? { ...e, comments: "" } :
+            e.type === "daily" ? { ...e, answers: Object.fromEntries(Object.entries(e.answers)
+              .filter(([key]) => ["morning-stiffness", "daily-impact"].includes(key) ? patterns : full)) } : e}/>
         </section>)}
     </article>
     <button className="primary report-controls" onClick={() => window.print()}>Print or save as PDF</button>

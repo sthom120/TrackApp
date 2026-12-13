@@ -77,3 +77,27 @@ it("quotes CSV fields and protects spreadsheet formula prefixes", () => {
   expect(csv).toContain("'=SUM(1,2)");
   expect(csv).toContain('""note""');
 });
+
+it("does not attach a restored edit to a divergent local record at the same revision", async () => {
+  const local = { ...file.data.dailyLogs[0], answers: { comments: "Local" } };
+  await target.dailyLogs.add(local);
+  const plan = await restore(file, null, target);
+  expect(plan.dailyLogs.conflicts).toEqual(["a"]);
+  expect(plan.drafts.conflicts).toEqual(["d"]);
+  await restore(file, plan, target);
+  expect(await target.drafts.count()).toBe(0);
+  expect(await target.dailyLogs.get("a")).toEqual(local);
+});
+
+it("rejects contradictory durations and incompatible standard scales", () => {
+  const invalid = structuredClone(file);
+  invalid.data.symptomEvents[0].endedAt = "2025-12-01T00:00:00Z";
+  expect(() => parseBackup(JSON.stringify(invalid))).toThrow();
+  file.data.dailyQuestions.find(q => q.id === "energy-level").scaleId = "pain";
+  expect(() => parseBackup(JSON.stringify(file))).toThrow();
+});
+
+it.each(["\t+1", "\u200B=1", "＠test", "  -3", "\r\n=1"])("neutralises spreadsheet prefixes %j", comments => {
+  const csv = recordsCsv([{ type: "daily", date: "2026-01-01", comments }]);
+  expect(csv).toContain("\"'" + comments + "\"");
+});

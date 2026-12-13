@@ -23,9 +23,10 @@ export default function TodayPage({ questions, entries, preferences, now, open, 
       <div className="row"><span className="badge"><ClipboardCheck/></span>
         <div><h2>Daily check-in</h2>
           <p>{logs.length > 1 ? "Multiple entries · Review in History" :
-            !logs.length ? "Not started" : count === essential.length ? "Essentials complete" : "Partially complete"}</p>
+            !logs.length ? "Not started" : logs[0].legacy ? "Older entry · Review answers" :
+              !essential.length ? "Saved" : count === essential.length ? "Essentials complete" : "Partially complete"}</p>
         </div>
-        {!!essential.length && logs.length < 2 && <span className="count">{count} / {essential.length}</span>}
+        {!!essential.length && logs.length < 2 && !logs[0]?.legacy && <span className="count">{count} / {essential.length}</span>}
       </div>
       <button onClick={() => logs.length > 1 ? navigate("History") : open("daily", logs[0])}>
         {logs.length > 1 ? "Review entries" : logs.length ? "Edit check-in" : "Start check-in"}<ArrowRight size={19}/>

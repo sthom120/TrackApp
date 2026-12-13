@@ -7,7 +7,8 @@ import { mkdir } from "node:fs/promises";
 
 const screenshots = process.env.TRACE_SHOTS ?? "mobile-preview.local";
 await mkdir(screenshots, { recursive: true });
-const server = await preview({ preview: { host: "127.0.0.1", port: 0 } });
+const root = process.argv.includes("--root");
+const server = await preview({ mode: root ? "root" : "production", preview: { host: "127.0.0.1", port: 0 } });
 let browser;
 try {
   browser = await chromium.launch({ channel: "chrome", headless: true });
@@ -34,6 +35,7 @@ try {
       await page.screenshot({ path: screenshots + "/" + name + width + ".png" });
     };
     await page.goto(server.resolvedUrls.local[0]);
+    assert.equal(new URL(page.url()).pathname, root ? "/" : "/TrackApp/");
     await button("Pain").waitFor();
     await check("today");
     await page.waitForFunction(() => navigator.serviceWorker.controller);

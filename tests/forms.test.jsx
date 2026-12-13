@@ -271,3 +271,19 @@ it("keeps a saved custom scale's original endpoints after editing the question",
   expect(await screen.findByText("My scale")).toBeTruthy();
   expect(screen.getByText(/10 = Maximum/)).toBeTruthy();
 });
+
+it("preserves exact resolution time on note edits and renders markup as text", async () => {
+  const event = { id: "precise", type: "symptom-event", symptomName: "Example",
+    startedAt: "2026-01-01T06:32:15.123Z", endedAt: "2026-01-01T06:32:45.987Z" };
+  await storage.db.symptomEvents.add(event);
+  render(<QuickSymptomLogForm now={now} editing={event} />);
+  const note = "<img src=x onerror=alert(1)>";
+  change(screen.getByLabelText(/Notes/), note);
+  click("Update symptom event");
+  await screen.findByText("Symptom event saved.");
+  const saved = await storage.db.symptomEvents.get(event.id);
+  expect(saved.endedAt).toBe(event.endedAt);
+  const view = render(<RecordDetails record={saved}/>);
+  expect(view.container.textContent).toContain(note);
+  expect(view.container.querySelector("img")).toBeNull();
+});

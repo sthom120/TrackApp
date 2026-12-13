@@ -107,7 +107,7 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
             {p.add.length} new · {p.identical.length} identical · {p.conflicts.length} conflicts
             {!!p.replaceDefaults.length && " · " + p.replaceDefaults.length + " default replacements"}</p>;
         })}
-        <p>Only new items and listed factory defaults will change. Identical IDs and conflicting IDs or check-in dates are skipped. Keep the source file for any skipped data.</p>
+        <p>Only new items and listed factory defaults will change. Trace skips duplicates, conflicting records and drafts whose original entry is missing or different. Keep the source file for any skipped data.</p>
         <button onClick={apply}>Confirm import</button>
         <button className="link" onClick={() => { setPreview(null); write.reset(); }}>Cancel</button>
       </div>}

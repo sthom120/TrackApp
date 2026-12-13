@@ -78,7 +78,9 @@ function write(table, previous, fields, type, draftId, remainder) {
     const now = new Date().toISOString();
     const record = {
       ...original, ...fields, type,
-      id: original?.id ?? newId(),
+      // Two tabs can submit the same saved draft. Use the same key so add()
+      // rejects the second write instead of silently creating another event.
+      id: original?.id ?? draftId ?? newId(),
       createdAt: original?.createdAt ?? now,
       updatedAt: now,
       revision: (original?.revision ?? 0) + 1,
