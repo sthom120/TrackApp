@@ -9,9 +9,18 @@ export const dailyQuestions = [
   },
   {
     id: "energy-level",
-    label: "How was your energy today?",
+    label: "How severe was your fatigue today?",
     type: "scale",
     scaleId: "fatigue",
+    importance: "essential",
+    isActive: true,
+  },
+  {
+    id: "morning-stiffness",
+    label: "Morning stiffness duration",
+    type: "choice",
+    options: ["None", "Less than 15 minutes", "15–30 minutes", "30–60 minutes",
+      "1–2 hours", "More than 2 hours", "Ongoing", "Unsure"],
     importance: "essential",
     isActive: true,
   },
@@ -43,7 +52,7 @@ export const dailyQuestions = [
     id: "comments",
     label: "Any comments about today?",
     type: "text",
-    importance: "essential",
+    importance: "useful",
     isActive: true,
   },
 ];

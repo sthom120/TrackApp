@@ -1,146 +1,69 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { Pencil, Trash2 } from "lucide-react";
+import { deleteRecord, entryDay, resolveSymptom } from "../data/traceDb";
+import { formatDay, title } from "../data/options";
+import { newId } from "../data/records";
+import RecordDetails from "../components/RecordDetails";
+import { useWrite } from "../useWrite";
 
-import { getTimelineEntries } from "../data/traceDb";
+export default function TimelinePage({ entries, open }) {
+  const [type, setType] = useState("");
+  const [symptom, setSymptom] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
+  const write = useWrite();
+  const symptoms = [...new Set(entries.filter(e => e.type === "symptom-event").map(e => e.symptomName))];
+  const filtered = entries.filter(e => (!type || type === e.type) &&
+    (!symptom || symptom === e.symptomName) && (!from || entryDay(e) >= from) && (!to || entryDay(e) <= to));
 
-function TimelinePage() {
-  const [timelineEntries, setTimelineEntries] = useState([]);
-  const [activeFilter, setActiveFilter] = useState("all");
-
-  useEffect(() => {
-    async function loadTimelineEntries() {
-      const entries = await getTimelineEntries();
-      setTimelineEntries(entries);
+  function remove(e) {
+    if (window.confirm("Permanently delete " + title(e) + " for " + entryDay(e) + "?")) {
+      write.run(() => deleteRecord(e), "Entry deleted.", "Deleting…");
     }
-
-    loadTimelineEntries();
-  }, []);
-
-const filteredEntries = timelineEntries.filter((entry) => {
-  if (activeFilter === "all") {
-    return true;
   }
 
-  return entry.timelineType === activeFilter;
-});
-  
-  return (
-    <section className="page">
-      <p className="page-eyebrow">Timeline</p>
-      <h1>Your health timeline</h1>
-
-      <p>
-        This page shows daily logs and quick symptom events together in date and
-        time order.
-      </p>
-
-            <div className="timeline-filters" aria-label="Timeline filters">
-        <button
-          type="button"
-          className={
-            activeFilter === "all" ? "filter-button active" : "filter-button"
-          }
-          onClick={() => setActiveFilter("all")}
-        >
-          All
-        </button>
-
-        <button
-          type="button"
-          className={
-            activeFilter === "daily-log"
-              ? "filter-button active"
-              : "filter-button"
-          }
-          onClick={() => setActiveFilter("daily-log")}
-        >
-          Daily logs
-        </button>
-
-        <button
-          type="button"
-          className={
-            activeFilter === "symptom-event"
-              ? "filter-button active"
-              : "filter-button"
-          }
-          onClick={() => setActiveFilter("symptom-event")}
-        >
-          Symptom events
-        </button>
+  return <>
+    <div className="between"><h1>History</h1>
+      <button className="link" onClick={() => open("daily", null, null, {
+        id: newId(), type: "daily", date: "",
+      })}>Add past check-in</button>
+    </div>
+    <details className="card">
+      <summary>Filters · {filtered.length} {filtered.length === 1 ? "entry" : "entries"}</summary>
+      <div className="pair">
+        <label>From<input type="date" value={from} onChange={e => setFrom(e.target.value)}/></label>
+        <label>To<input type="date" value={to} onChange={e => setTo(e.target.value)}/></label>
       </div>
-
-      <div className="timeline-list">
-        {filteredEntries.length === 0 ? (
-          <p>No entries match this filter yet.</p>
-        ) : (
-          filteredEntries.map((entry) => (
-            <article className="timeline-card" key={entry.id}>
-              <div className="timeline-card-header">
-                <p className="timeline-type">
-                  {entry.timelineType === "daily-log"
-                    ? "Daily log"
-                    : "Symptom event"}
-                </p>
-
-                <time dateTime={entry.timelineDate}>
-                  {new Date(entry.timelineDate).toLocaleString([], {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </time>
-              </div>
-
-              {entry.timelineType === "daily-log" && (
-                <div>
-                  <h2>Daily check-in</h2>
-
-                  <p>
-                    Pain: {entry.answers["pain-severity"]}/10
-                    <br />
-                    Energy: {entry.answers["energy-level"]}/10
-                    <br />
-                    Sleep: {entry.answers["sleep-quality"]}/10
-                    <br />
-                    Impact: {entry.answers["daily-impact"] || "Not answered"}
-                  </p>
-
-                  {entry.answers.comments && (
-                    <p className="timeline-comment">
-                      “{entry.answers.comments}”
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {entry.timelineType === "symptom-event" && (
-                <div>
-                  <h2>{entry.symptomName}</h2>
-
-                  <p>
-                    Severity: {entry.severity}/10
-                    {entry.location && (
-                      <>
-                        <br />
-                        Location: {entry.location}
-                      </>
-                    )}
-                  </p>
-
-                  {entry.context.length > 0 && (
-                    <p>Context: {entry.context.join(", ")}</p>
-                  )}
-
-                  {entry.comments && (
-                    <p className="timeline-comment">“{entry.comments}”</p>
-                  )}
-                </div>
-              )}
-            </article>
-          ))
-        )}
-      </div>
-    </section>
-  );
+      <label>Entry type<select value={type} onChange={e => { setType(e.target.value); setSymptom(""); }}>
+        <option value="">All entries</option><option value="daily">Daily logs</option>
+        <option value="symptom-event">Symptoms</option><option value="treatment">Treatments</option>
+      </select></label>
+      <label>Symptom<select value={symptom} onChange={e => { setSymptom(e.target.value); setType(""); }}>
+        <option value="">All symptoms</option>{symptoms.map(s => <option key={s}>{s}</option>)}
+      </select></label>
+      <button onClick={() => { setType(""); setSymptom(""); setFrom(""); setTo(""); }}>Clear filters</button>
+    </details>
+    {write.status && <p role="status">{write.status}</p>}
+    {write.error && <p role="alert">{write.error}</p>}
+    {!filtered.length && <p>No matching entries.</p>}
+    {filtered.map((e,i) => <div key={e.type + e.id}>
+      {(!i || entryDay(filtered[i-1]) !== entryDay(e)) && <h2 className="group">{formatDay(entryDay(e))}</h2>}
+      <article className="card">
+        <div className="between"><h3>{title(e)}</h3>
+          {e.startedAt && <small>{new Date(e.startedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}</small>}
+        </div>
+        {e.type === "daily" && e.createdAt && <small>First saved {new Date(e.createdAt).toLocaleString()}</small>}
+        {e.legacy && <p>Older entry · date and answers may be uncertain</p>}
+        {e.action && <p>{e.action} {e.dose}</p>}
+        {e.severity != null && <p>Severity {e.severity}/10</p>}
+        {e.ongoing && <div className="between"><strong>Ongoing</strong>
+          <button disabled={write.busy} onClick={() => write.run(() => resolveSymptom(e), "Marked resolved.")}>Mark resolved</button></div>}
+        <details><summary>Details</summary><RecordDetails record={e}/></details>
+        <div className="row">
+          <button disabled={write.busy} onClick={() => open(e.type,e)}><Pencil size={16}/>Edit</button>
+          <button disabled={write.busy} className="link danger" onClick={() => remove(e)}><Trash2 size={16}/>Delete</button>
+        </div>
+      </article>
+    </div>)}
+  </>;
 }
-
-export default TimelinePage;

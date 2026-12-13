@@ -1,43 +1,123 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
+import { liveQuery } from "dexie";
+import { Activity, ChevronLeft } from "lucide-react";
+import Updates from "./components/Updates";
 import "./App.css";
-
+import { db, readRecords, seedDailyQuestionsIfNeeded } from "./data/traceDb";
+import { localDate, localTime, newId } from "./data/records";
 import BottomNav from "./components/BottomNav";
-
 import TodayPage from "./pages/TodayPage";
 import TimelinePage from "./pages/TimelinePage";
 import InsightsPage from "./pages/InsightsPage";
-import ReportPage from "./pages/ReportPage";
-import SetupPage from "./pages/SetupPage";
 import MorePage from "./pages/MorePage";
+import DailyLogForm from "./components/DailyLogForm";
+import QuickSymptomLogForm from "./components/QuickSymptomLogForm";
 
-const pages = {
-  today: TodayPage,
-  timeline: TimelinePage,
-  insights: InsightsPage,
-  report: ReportPage,
-  setup: SetupPage,
-  more: MorePage,
-};
+const pages = { Today: TodayPage, History: TimelinePage, Insights: InsightsPage, More: MorePage };
 
-function App() {
-  const [activePage, setActivePage] = useState("today");
+export default function App() {
+  const [page, setPage] = useState("Today");
+  const [data, setData] = useState(null);
+  const [drafts, setDrafts] = useState([]);
+  const [editor, setEditor] = useState(null);
+  const [notice, setNotice] = useState("");
+  const [error, setError] = useState("");
+  const [now, setNow] = useState(() => new Date());
 
-  const ActivePage = pages[activePage];
+  useEffect(() => {
+    const subscriptions = [];
+    let active = true;
+    const fail = () => setError("Cannot read local records. Check browser storage.");
+    seedDailyQuestionsIfNeeded().then(() => {
+      if (!active) return;
+      subscriptions.push(liveQuery(readRecords).subscribe({ next: setData, error: fail }),
+        liveQuery(() => db.drafts.toArray()).subscribe({ next: setDrafts, error: fail }));
+    }).catch(fail);
+    let timer;
+    function tick() {
+      clearTimeout(timer);
+      setNow(new Date());
+      timer = setTimeout(tick, 60000 - Date.now() % 60000);
+    }
+    timer = setTimeout(tick, 60000 - Date.now() % 60000);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      active = false;
+      subscriptions.forEach(sub => sub.unsubscribe());
+      clearTimeout(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
 
-  return (
-    <div className="app-shell">
-      <header className="app-header">
-        <p className="app-name">Trace</p>
-        <p className="app-tagline">Flexible symptom logging</p>
-      </header>
+  function navigate(next) {
+    setEditor(null);
+    setPage(next);
+    setNotice("");
+    setNow(new Date());
+    document.documentElement.scrollTop = 0;
+  }
 
-      <main className="app-main">
-        <ActivePage />
-      </main>
+  function open(type, original, symptomName, draft) {
+    const existing = draft ?? drafts.find(d => d.type === type && (original
+      ? d.original?.id === original.id
+      : type === "daily" && !d.original && d.date === localDate()));
+    const session = existing ?? { id: newId(), type, original, symptomName };
+    if (!existing && symptomName) {
+      const start = new Date();
+      db.drafts.put({ ...session, date: localDate(start), time: localTime(start) })
+        .catch(() => setError("Could not store the new draft. Keep this form open."));
+    }
+    setEditor(session);
+    setNow(new Date());
+    setNotice("");
+    document.documentElement.scrollTop = 0;
+  }
 
-      <BottomNav activePage={activePage} onPageChange={setActivePage} />
-    </div>
-  );
+  async function discard(id) {
+    if (!window.confirm("Discard this unfinished entry?")) return;
+    try {
+      await db.drafts.delete(id);
+      setEditor(current => current?.id === id ? null : current);
+    } catch { setError("Could not discard draft."); }
+  }
+
+  function persist(values) {
+    db.drafts.put({ ...values, type: editor.type, id: editor.id }).catch(() =>
+      setError("Draft could not be stored. Keep this form open and retry saving."));
+  }
+
+  function prefer(values) {
+    db.preferences.put({ ...data.preferences, ...values }).catch(() =>
+      setError("Could not save preferences."));
+  }
+
+  const Page = pages[page];
+  const Editor = editor?.type === "daily" ? DailyLogForm : QuickSymptomLogForm;
+  return <div className="app-shell">
+    <header><span className="brand"><Activity size={25} strokeWidth={2.6}/>Trace</span>
+      {editor && <button className="link" aria-label={"Back to " + page} onClick={() => navigate(page)}><ChevronLeft/>{page}</button>}
+    </header>
+    <main>
+      {import.meta.env.PROD && <Updates visible={!editor && page === "Today"}/>}
+      {error && <p role="alert">{error}</p>}
+      {notice && <p role="status">{notice}</p>}
+      {!data && !error && <p>Loading local records…</p>}
+      {data && <div hidden={!!editor}>
+        <Page {...data} now={now} open={open} drafts={drafts} discard={discard}
+          navigate={navigate} prefer={prefer} />
+      </div>}
+      {editor && <Editor key={editor.id} {...data} now={now} session={editor}
+        editing={editor.original} persist={persist} prefer={prefer}
+        onDone={saved => {
+          setData(current => ({ ...current, entries: current.entries.map(e =>
+            e.id === saved.id && e.type === saved.type ? saved : e) }));
+          setEditor(current => current?.id === editor.id ? null : current);
+          setNotice("Changes saved.");
+          document.documentElement.scrollTop = 0;
+        }} />}
+    </main>
+    <BottomNav activePage={page} onPageChange={navigate} />
+  </div>;
 }
-
-export default App;

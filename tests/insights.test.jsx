@@ -1,0 +1,48 @@
+// @vitest-environment jsdom
+import { it, expect } from "vitest";
+import { render, fireEvent, within } from "@testing-library/react";
+import { insights, windowStart } from "../src/data/insights";
+import ReportPage from "../src/pages/ReportPage";
+
+const daily = (date, answers, legacy = false) => ({ type: "daily", date, answers, legacy });
+const stats = insights([
+  daily("2026-01-01", { "pain-severity": 0 }),
+  daily("2026-01-02", { "pain-severity": 4, "energy-level": 0, "morning-stiffness": "None", "daily-impact": "No" }),
+  daily("2026-01-03", { "pain-severity": 5 }, true),
+  daily("2026-01-04", { "pain-severity": 7 }),
+  daily("2026-01-04", { "pain-severity": 8 }),
+  daily("2026-01-08", { "pain-severity": 9 }),
+  { type: "symptom-event", id: "event", symptomName: "Pain", startedAt: "2025-12-31T14:01:00Z",
+    ongoing: true, sites: { Hands: "Left" }, comments: "Optional note" },
+], "2026-01-01", "2026-01-07");
+
+it("uses inclusive local ranges, preserves zeros and excludes legacy and duplicate days", () => {
+  expect(windowStart("2026-01-03", 7)).toBe("2025-12-28");
+  expect(stats.days).toBe(7);
+  expect(stats.excluded).toBe(3);
+  expect(stats.pain.average).toBe(2);
+  expect(stats.fatigue.points).toHaveLength(1);
+  expect(stats.fatigue.average).toBe(0);
+  expect(stats.complete).toBe(1);
+  expect(stats.locations).toEqual([["Hands",1]]);
+  expect(stats.ongoing).toHaveLength(1);
+  expect(insights([], stats.from, stats.to).pain.average).toBeNull();
+});
+
+it("previews only selected sections, questions and symptom notes", () => {
+  const view = render(<ReportPage stats={stats}/>);
+  const report = within(view.getByRole("article"));
+  expect(report.getByText(/Patient-recorded/)).toBeTruthy();
+  expect(report.queryByText(/Optional note/)).toBeNull();
+  fireEvent.click(view.getByLabelText(/Optional note/));
+  fireEvent.change(view.getByLabelText("Questions or concerns"), { target: { value: "My question" } });
+  expect(report.getByText(/Optional note/)).toBeTruthy();
+  expect(report.getByText("My question")).toBeTruthy();
+  fireEvent.click(view.getByLabelText("Check-ins and scores"));
+  expect(report.queryByText(/Average pain/)).toBeNull();
+  fireEvent.click(view.getByLabelText("Symptoms and locations"));
+  expect(report.queryByText(/Optional note/)).toBeNull();
+  fireEvent.click(view.getByLabelText("Detailed records"));
+  expect(report.getByText("morning-stiffness")).toBeTruthy();
+  expect(report.queryByText("pain-severity")).toBeNull();
+});

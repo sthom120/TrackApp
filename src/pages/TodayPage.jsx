@@ -1,189 +1,63 @@
-import { useEffect, useState } from "react";
+import { Zap, BatteryLow, PersonStanding, Hand, Utensils, Orbit, Brain, Plus,
+  Pill, ChevronRight, ArrowRight, ClipboardCheck, Clock3, Star, NotebookPen } from "lucide-react";
+import { answered, localDate, visibleQuestions } from "../data/records";
+import { entryDay } from "../data/traceDb";
+import { BackupReminder } from "../components/DataPrivacy";
+import { symptoms, title, formatDay } from "../data/options";
 
-import DailyLogForm from "../components/DailyLogForm";
-import QuickSymptomLogForm from "../components/QuickSymptomLogForm";
+const icons = [Zap, BatteryLow, PersonStanding, Hand, Utensils, Orbit, Brain, Plus];
 
-import {
-  getRecentDailyLogs,
-  getRecentSymptomEvents,
-  saveDailyLog,
-  saveSymptomEvent,
-} from "../data/traceDb";
-
-function TodayPage() {
-  const [savedDailyLog, setSavedDailyLog] = useState(null);
-  const [savedSymptomEvent, setSavedSymptomEvent] = useState(null);
-  const [recentDailyLogs, setRecentDailyLogs] = useState([]);
-  const [recentSymptomEvents, setRecentSymptomEvents] = useState([]);
-
-  useEffect(() => {
-    async function loadRecentLogs() {
-      const dailyLogs = await getRecentDailyLogs();
-      const symptomEvents = await getRecentSymptomEvents();
-
-      setRecentDailyLogs(dailyLogs);
-      setRecentSymptomEvents(symptomEvents);
-    }
-
-    loadRecentLogs();
-  }, []);
-
-  async function handleSaveDailyLog(dailyLog) {
-    await saveDailyLog(dailyLog);
-    setSavedDailyLog(dailyLog);
-
-    const dailyLogs = await getRecentDailyLogs();
-    setRecentDailyLogs(dailyLogs);
-  }
-
-  async function handleSaveSymptomEvent(symptomEvent) {
-    await saveSymptomEvent(symptomEvent);
-    setSavedSymptomEvent(symptomEvent);
-
-    const symptomEvents = await getRecentSymptomEvents();
-    setRecentSymptomEvents(symptomEvents);
-  }
-
-  return (
-    <section className="page">
-      <p className="page-eyebrow">Today</p>
-      <h1>How are things today?</h1>
-
-      <p>
-        Complete a daily check-in, or quickly log a symptom or health event as
-        it happens.
-      </p>
-
-      <div className="today-forms">
-        <DailyLogForm onSave={handleSaveDailyLog} />
-        <QuickSymptomLogForm onSave={handleSaveSymptomEvent} />
-      </div>
-
-      {savedDailyLog && (
-        <article className="saved-log-card">
-          <h2>Saved daily log</h2>
-
-          <p>
-            <strong>Date:</strong> {savedDailyLog.date}
-          </p>
-
-          <p>
-            <strong>Pain:</strong>{" "}
-            {savedDailyLog.answers["pain-severity"]}/10
-          </p>
-
-          <p>
-            <strong>Energy:</strong>{" "}
-            {savedDailyLog.answers["energy-level"]}/10
-          </p>
-
-          <p>
-            <strong>Sleep:</strong>{" "}
-            {savedDailyLog.answers["sleep-quality"]}/10
-          </p>
-
-          <p>
-            <strong>Daily impact:</strong>{" "}
-            {savedDailyLog.answers["daily-impact"] || "Not answered"}
-          </p>
-
-          {savedDailyLog.answers.comments && (
-            <p>
-              <strong>Comments:</strong> {savedDailyLog.answers.comments}
-            </p>
-          )}
-        </article>
-      )}
-
-      {savedSymptomEvent && (
-        <article className="saved-log-card">
-          <h2>Saved symptom event</h2>
-
-          <p>
-            <strong>Symptom/event:</strong> {savedSymptomEvent.symptomName}
-          </p>
-
-          <p>
-            <strong>Started:</strong>{" "}
-            {new Date(savedSymptomEvent.startedAt).toLocaleString([], {
-              dateStyle: "medium",
-              timeStyle: "short",
-            })}
-          </p>
-
-          <p>
-            <strong>Severity:</strong> {savedSymptomEvent.severity}/10
-          </p>
-
-          {savedSymptomEvent.location && (
-            <p>
-              <strong>Location:</strong> {savedSymptomEvent.location}
-            </p>
-          )}
-
-          {savedSymptomEvent.context.length > 0 && (
-            <p>
-              <strong>Context:</strong> {savedSymptomEvent.context.join(", ")}
-            </p>
-          )}
-
-          {savedSymptomEvent.comments && (
-            <p>
-              <strong>Comments:</strong> {savedSymptomEvent.comments}
-            </p>
-          )}
-        </article>
-      )}
-
-      <div className="recent-log-section">
-        <h2>Recent saved entries</h2>
-
-        <div className="recent-log-grid">
-          <article className="recent-log-card">
-            <h3>Daily logs</h3>
-
-            {recentDailyLogs.length === 0 ? (
-              <p>No daily logs saved yet.</p>
-            ) : (
-              <ul>
-                {recentDailyLogs.map((log) => (
-                  <li key={log.id}>
-                    <strong>{log.date}</strong>
-                    <br />
-                    Pain: {log.answers["pain-severity"]}/10, Energy:{" "}
-                    {log.answers["energy-level"]}/10
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
-
-          <article className="recent-log-card">
-            <h3>Symptom events</h3>
-
-            {recentSymptomEvents.length === 0 ? (
-              <p>No symptom events saved yet.</p>
-            ) : (
-              <ul>
-                {recentSymptomEvents.map((event) => (
-                  <li key={event.id}>
-                    <strong>{event.symptomName}</strong>
-                    <br />
-                    {new Date(event.startedAt).toLocaleString([], {
-                      dateStyle: "medium",
-                      timeStyle: "short",
-                    })}
-                    <br />
-                    Severity: {event.severity}/10
-                  </li>
-                ))}
-              </ul>
-            )}
-          </article>
+export default function TodayPage({ questions, entries, preferences, now, open, drafts, discard, navigate }) {
+  const day = localDate(now);
+  const today = entries.filter(e => entryDay(e) === day);
+  const logs = today.filter(e => e.type === "daily");
+  const essential = visibleQuestions(questions, true);
+  const count = essential.filter(q => answered(logs[0]?.answers?.[q.id])).length;
+  const { favourites } = preferences;
+  const ordered = [...new Set([...favourites, ...symptoms])];
+  return <>
+    <div className="between"><h1>Today</h1>
+      {!!drafts.length && <a href="#drafts" className="draft-link">Drafts ({drafts.length})</a>}</div>
+    <p className="date">{formatDay(day)}</p>
+    <section className="checkin">
+      <div className="row"><span className="badge"><ClipboardCheck/></span>
+        <div><h2>Daily check-in</h2>
+          <p>{logs.length > 1 ? "Multiple entries · Review in History" :
+            !logs.length ? "Not started" : logs[0].legacy ? "Older entry · Review answers" :
+              !essential.length ? "Saved" : count === essential.length ? "Essentials complete" : "Partially complete"}</p>
         </div>
+        {!!essential.length && logs.length < 2 && !logs[0]?.legacy && <span className="count">{count} / {essential.length}</span>}
       </div>
+      <button onClick={() => logs.length > 1 ? navigate("History") : open("daily", logs[0])}>
+        {logs.length > 1 ? "Review entries" : logs.length ? "Edit check-in" : "Start check-in"}<ArrowRight size={19}/>
+      </button>
     </section>
-  );
+    <section>
+      <div className="between"><h2>Quick symptom log</h2>
+        <button className="link" onClick={() => navigate("More")}>Customise</button></div>
+      <div className="tiles">{ordered.map(name => {
+        const Icon = icons[symptoms.indexOf(name)] ?? Star;
+        return <button key={name} onClick={() => open("symptom-event", null, name)}>
+          <Icon size={25}/>{name}{favourites.includes(name) && <Star size={13} className="star" fill="currentColor" aria-label="Favourite"/>}
+        </button>;
+      })}</div>
+      <button className="treatment" onClick={() => open("treatment")}><Pill/>Log treatment<ChevronRight/></button>
+    </section>
+    {!!drafts.length && <section id="drafts"><h2>Unfinished entries</h2>
+      {drafts.map(d => <article className="draft" key={d.id}>
+        <strong>{title(d)} · {d.date} {d.time}</strong>
+        <div className="row"><button onClick={() => open(d.type, d.original, null, d)}>Resume</button>
+          <button className="link danger" onClick={() => discard(d.id)}>Discard</button></div>
+      </article>)}
+    </section>}
+    <section>
+      <div className="between"><h2>Today’s activity</h2><button className="link" onClick={() => navigate("History")}>View all <ChevronRight size={16}/></button></div>
+      {!today.length && <p className="empty"><Clock3 size={20}/>No entries yet today</p>}
+      {today.slice(0,5).map(e => <button className="activity" key={e.type + e.id} onClick={() => open(e.type,e)}>
+        <NotebookPen size={19}/>{title(e)} {e.ongoing && "· Ongoing"}
+        <small>{new Date(e.startedAt ?? e.updatedAt ?? e.createdAt).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" })}</small>
+      </button>)}
+    </section>
+    <BackupReminder {...{ now, preferences, entries, drafts, navigate }}/>
+  </>;
 }
-
-export default TodayPage;

@@ -21,7 +21,7 @@ export const scaleGuides = {
 
   fatigue: {
     id: "fatigue",
-    name: "Energy / fatigue",
+    name: "Fatigue",
     minLabel: "Full energy",
     maxLabel: "Unable to function",
     descriptors: [
