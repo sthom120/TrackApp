@@ -6,6 +6,7 @@ import DailyLogForm from "../src/components/DailyLogForm";
 import QuickSymptomLogForm from "../src/components/QuickSymptomLogForm";
 import RecordDetails from "../src/components/RecordDetails";
 import { dailyQuestions } from "../src/data/dailyQuestions";
+import { dailyChanges } from "../src/data/records";
 import * as storage from "../src/data/traceDb";
 
 const now = new Date("2026-12-12T22:35Z");
@@ -24,6 +25,62 @@ afterEach(async () => {
   await storage.db.dailyLogs.clear();
   await storage.db.symptomEvents.clear();
   await storage.db.dailyQuestions.clear();
+});
+
+async function savedCheckIn() {
+  return storage.saveDailyLog(null, {
+    date: "2020-01-03",
+    ...dailyChanges(null, dailyQuestions, { "pain-severity": 0, comments: "Keep this note" }),
+  });
+}
+
+it("resumes a date-only draft after remount and moves the check-in without changing answers", async () => {
+  const original = await savedCheckIn();
+  render(<App />);
+  click("History");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  change(screen.getByLabelText("Check-in date"), "2020-01-02");
+  await waitFor(async () => expect(await storage.db.drafts.toArray()).toMatchObject([
+    { date: "2020-01-02", changes: {}, definitions: {}, original: { id: original.id } },
+  ]));
+  cleanup();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  expect(screen.getByLabelText("Check-in date").value).toBe("2020-01-02");
+  const confirm = vi.spyOn(window, "confirm").mockReturnValue(true);
+  click("Update daily log");
+  await screen.findByText("Changes saved.");
+  expect(confirm).toHaveBeenCalledOnce();
+  const [moved] = await storage.db.dailyLogs.toArray();
+  expect(await storage.db.dailyLogs.count()).toBe(1);
+  expect(moved).toMatchObject({ id: original.id, date: "2020-01-02", createdAt: original.createdAt });
+  expect(moved.answers).toEqual(original.answers);
+  expect(moved.snapshots).toEqual(original.snapshots);
+  expect(await storage.db.drafts.count()).toBe(0);
+});
+
+it("resumes an older date-only draft without definitions", async () => {
+  const original = await savedCheckIn();
+  await storage.db.drafts.add({ id: "old", type: "daily", date: "2020-01-02", original, changes: {} });
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  expect(screen.getByLabelText("Check-in date").value).toBe("2020-01-02");
+  expect(screen.getByText(/0\/10 No pain/)).toBeTruthy();
+});
+
+it("rejects a date-only move to an occupied day and keeps both records and the draft", async () => {
+  const original = await savedCheckIn();
+  const other = await storage.saveDailyLog(null, { date: "2020-01-01", answers: { comments: "Other" } });
+  vi.spyOn(window, "confirm").mockReturnValue(true);
+  render(<App />);
+  click("History");
+  fireEvent.click((await screen.findAllByRole("button", { name: "Edit" }))[0]);
+  change(screen.getByLabelText("Check-in date"), other.date);
+  click("Update daily log");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/already a check-in/);
+  expect(await storage.db.dailyLogs.bulkGet([original.id, other.id])).toEqual([original, other]);
+  expect(await storage.db.drafts.toArray()).toMatchObject([{ original: { id: original.id }, date: other.date }]);
+  expect(screen.getByLabelText("Check-in date").value).toBe(other.date);
 });
 
 it("keeps a failed symptom draft, locks repeated submits and clears only after success", async () => {

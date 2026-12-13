@@ -19,7 +19,7 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
   const ambiguous = !editing && matches.length > 1;
   const record = draft ? draft.original : editing ?? matches[0];
   const visible = visibleQuestions(questions, brief).map(q =>
-    draft?.definitions[q.id] ?? record?.snapshots?.[q.id] ?? snapshot(q)
+    draft?.definitions?.[q.id] ?? record?.snapshots?.[q.id] ?? snapshot(q)
   );
   const changes = draft?.changes ?? {};
 
@@ -38,7 +38,7 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
     const next = event.target.value;
     if (draft && !editing) return;
     if (editing) {
-      const changed = { changes: {}, original: editing, ...draft, date: next };
+      const changed = { type: "daily", changes: {}, definitions: {}, original: editing, ...draft, date: next };
       setDraft(changed);
       persist?.(changed);
     }
