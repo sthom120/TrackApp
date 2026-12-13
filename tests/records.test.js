@@ -50,7 +50,8 @@ it("serializes simultaneous creates and rejects conflicting moves", async () => 
 
 it("updates in place, retaining hidden history and rejecting stale edits or deletes", async () => {
   const first = await saveDailyLog(null, fields);
-  const renamed = dailyQuestions.map(q => ({ ...q, label: "New", scaleId: "pain" }));
+  const renamed = dailyQuestions.map(q => ({ ...q, label: "New", scaleId: "pain",
+    importance: q.id === "comments" ? "essential" : q.importance }));
   const changes = dailyChanges(first, visibleQuestions(renamed, true), { comments: "Later" });
   const updated = await saveDailyLog(first, changes);
   expect(updated.id).toBe(first.id);
@@ -107,4 +108,38 @@ it.each([1, 2])("upgrades version %i without merging duplicate dates or rewritin
   } finally {
     await upgraded.delete();
   }
+});
+
+it("adds stiffness to a v3 installation without changing paused, customised or historical records", async () => {
+  const name = "upgrade-mobile-v4";
+  const old = new Dexie(name);
+  old.version(3).stores({
+    dailyLogs: "id, date, createdAt",
+    symptomEvents: "id, startedAt, symptomName",
+    dailyQuestions: "id, type, importance, isActive",
+  });
+  const custom = { id: "custom", type: "scale", label: "My scale", importance: "essential", isActive: false };
+  const log = { id: "past", date: "2026-01-02", answers: { custom: 0 }, snapshots: { custom } };
+  await old.dailyQuestions.bulkAdd([custom, { ...dailyQuestions[0], isActive: false }]);
+  await old.dailyLogs.add(log);
+  old.close();
+  const upgraded = createDatabase(name);
+  try {
+    expect(await upgraded.dailyQuestions.get("custom")).toEqual(custom);
+    expect((await upgraded.dailyQuestions.get("pain-severity")).isActive).toBe(false);
+    expect((await upgraded.dailyQuestions.get("morning-stiffness")).options).toHaveLength(8);
+    expect(await upgraded.dailyLogs.get("past")).toEqual(log);
+    expect(await upgraded.treatments.count()).toBe(0);
+  } finally {
+    await upgraded.delete();
+  }
+});
+
+it("preserves the stored draft when a conflicting daily write is rejected", async () => {
+  await saveDailyLog(null, fields);
+  const draft = { id: "retry", date: fields.date, changes: { comments: "Pending" } };
+  await db.drafts.add(draft);
+  await expect(saveDailyLog(null, fields, draft.id)).rejects.toThrow(/already/);
+  expect(await db.drafts.get(draft.id)).toEqual(draft);
+  await db.drafts.delete(draft.id);
 });

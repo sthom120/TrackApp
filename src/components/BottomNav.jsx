@@ -1,28 +1,11 @@
-const navItems = [
-  { id: "today", label: "Today" },
-  { id: "timeline", label: "Timeline" },
-  { id: "insights", label: "Insights" },
-  { id: "report", label: "Report" },
-  { id: "setup", label: "Setup" },
-  { id: "more", label: "More" },
-];
+import { House, History, ChartNoAxesColumn, Ellipsis } from "lucide-react";
 
-function BottomNav({ activePage, onPageChange }) {
-  return (
-    <nav className="bottom-nav" aria-label="Main navigation">
-      {navItems.map((item) => (
-        <button
-          key={item.id}
-          type="button"
-          className={activePage === item.id ? "nav-button active" : "nav-button"}
-          aria-current={activePage === item.id ? "page" : undefined}
-          onClick={() => onPageChange(item.id)}
-        >
-          {item.label}
-        </button>
-      ))}
-    </nav>
-  );
+const tabs = { Today: House, History, Insights: ChartNoAxesColumn, More: Ellipsis };
+
+export default function BottomNav({ activePage, onPageChange }) {
+  return <nav aria-label="Main navigation"><div>
+    {Object.entries(tabs).map(([name, Icon]) =>
+      <button key={name} aria-current={activePage === name ? "page" : undefined}
+        onClick={() => onPageChange(name)}><Icon size={23}/>{name}</button>)}
+  </div></nav>;
 }
-
-export default BottomNav;

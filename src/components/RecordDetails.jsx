@@ -3,7 +3,7 @@ import { answered } from "../data/records";
 export default function RecordDetails({ record }) {
   if (record.type === "daily") {
     return <>
-      <h3>Daily check-in · {record.date}</h3>
+
       {record.legacy && <p>Older entry. The date may be UTC, labels are reconstructed and 5/10 may have been prefilled.</p>}
       {Object.entries(record.answers ?? {}).filter(([, value]) => answered(value)).map(([id, value]) => {
         const q = record.snapshots?.[id];
@@ -16,8 +16,15 @@ export default function RecordDetails({ record }) {
       })}
     </>;
   }
+  if (record.type === "treatment") return <>
+    <p>{new Date(record.startedAt).toLocaleString()}</p>
+    <p>{record.comments || "No observations"}</p>
+  </>;
   return <>
-    <h3>{record.symptomName}</h3>
+    {record.endedAt && <p>Ended {new Date(record.endedAt).toLocaleString()}</p>}
+    {Object.entries(record.sites ?? {}).map(([name, side]) => <p key={name}>{name} · {side}</p>)}
+    {!!record.descriptors?.length && <p>{record.descriptors.join(", ")}</p>}
+    {Object.entries(record.relief ?? {}).map(([item, effect]) => <p key={item}>{item} · {effect}</p>)}
     <time dateTime={record.startedAt}>{new Date(record.startedAt).toLocaleString()}</time>
     {!/(Z|[+-]\d\d:\d\d)$/.test(record.startedAt) && <p>Older entry. Time zone unknown, shown as local time.</p>}
     <p>Severity {record.severity == null ? "unanswered" : record.severity + "/10"}</p>

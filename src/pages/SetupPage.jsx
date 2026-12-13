@@ -1,249 +1,62 @@
 import { useState } from "react";
-
-import { updateDailyQuestion } from "../data/traceDb";
 import { newId } from "../data/records";
+import { updateDailyQuestion } from "../data/traceDb";
 import { useWrite } from "../useWrite";
 
-function SetupPage({ questions }) {
+export default function SetupPage({ questions }) {
+  const [editing, setEditing] = useState(null);
+  const [type, setType] = useState("text");
   const write = useWrite();
-  const [editingQuestionId, setEditingQuestionId] = useState(null);
-  const [editedLabel, setEditedLabel] = useState("");
-  const [newQuestionLabel, setNewQuestionLabel] = useState("");
-  const [newQuestionImportance, setNewQuestionImportance] = useState("useful");
 
-  function startEditing(question) {
-    setEditingQuestionId(question.id);
-    setEditedLabel(question.label);
-  }
-
-  function cancelEditing() {
-    setEditingQuestionId(null);
-    setEditedLabel("");
-  }
-
-  async function saveEditedLabel(question) {
-    const trimmedLabel = editedLabel.trim();
-
-    if (!trimmedLabel) {
-      return;
-    }
-
-    const updatedQuestion = {
-      ...question,
-      label: trimmedLabel,
-    };
-
-    await write.run(async () => {
-      await updateDailyQuestion(updatedQuestion);
-      cancelEditing();
-    });
-  }
-
-  async function toggleQuestionActive(question) {
-    const updatedQuestion = {
-      ...question,
-      isActive: !question.isActive,
-    };
-
-    await write.run(async () => {
-      await updateDailyQuestion(updatedQuestion);
-    });
-  }
-
-  async function addNewQuestion(event) {
+  function save(event) {
     event.preventDefault();
-
-    const trimmedLabel = newQuestionLabel.trim();
-
-    if (!trimmedLabel) {
-      return;
-    }
-
-    const newQuestion = {
-      id: `custom-${newId()}`,
-      label: trimmedLabel,
-      type: "text",
-      importance: newQuestionImportance,
-      isActive: true,
-    };
-
-    await write.run(async () => {
-      await updateDailyQuestion(newQuestion);
-      setNewQuestionLabel("");
-      setNewQuestionImportance("useful");
+    const data = new FormData(event.currentTarget);
+    write.run(async () => {
+      const label = data.get("label").trim();
+      if (!label) throw new Error("Enter a label.");
+      const question = { id: newId(), type, isActive: true, ...editing, label,
+        importance: data.has("essential") ? "essential" : "useful" };
+      if (type === "choice") {
+        question.options = [...new Set(data.get("choices").split("\n").map(s => s.trim()).filter(Boolean))];
+        if (question.options.length < 2) throw new Error("Enter at least two different choices.");
+      }
+      if (type === "scale" && !question.scaleId) {
+        question.guide = { name: "Scale", minLabel: data.get("min"), maxLabel: data.get("max"), descriptors: [] };
+      }
+      await updateDailyQuestion(question);
+      setEditing(null);
     });
   }
 
-  return (
-    <section className="page">
-      <p className="page-eyebrow">Setup</p>
-      <h1>Customise Trace</h1>
-
-      <p>
-        Choose what Trace asks in your daily check-in. These questions can be
-        customised so Trace can adapt to what you actually need to track.
-      </p>
-
-      {write.status && <p role="status">{write.status}</p>}
-      {write.error && <p role="alert">{write.error}</p>}
-      <fieldset className="entry-fields" disabled={write.busy}>
-      <div className="settings-section">
-        <div className="settings-section-heading">
-          <h2>Add a daily question</h2>
-          <p>
-            Start with a simple text question. Scale and choice question setup
-            can be added later.
-          </p>
-        </div>
-
-        <form className="add-question-form" onSubmit={addNewQuestion}>
-          <div className="form-question">
-            <label htmlFor="new-question-label">
-              <span className="question-label">Question label</span>
-              <span className="question-helper">
-                Example: Did anything unusual happen today?
-              </span>
-            </label>
-
-            <input
-              id="new-question-label"
-              type="text"
-              value={newQuestionLabel}
-              placeholder="Write your new question"
-              onChange={(event) => setNewQuestionLabel(event.target.value)}
-            />
-          </div>
-
-          <div className="form-question">
-            <label htmlFor="new-question-importance">
-              <span className="question-label">Importance</span>
-              <span className="question-helper">
-                Essential questions appear in low-energy mode.
-              </span>
-            </label>
-
-            <select
-              id="new-question-importance"
-              value={newQuestionImportance}
-              onChange={(event) => setNewQuestionImportance(event.target.value)}
-            >
-              <option value="essential">Essential</option>
-              <option value="useful">Useful</option>
-              <option value="detailed">Detailed</option>
-            </select>
-          </div>
-
-          <button className="primary-button" type="submit">
-            Add question
-          </button>
-        </form>
-      </div>
-
-      <div className="settings-section">
-        <div className="settings-section-heading">
-          <h2>Daily log questions</h2>
-          <p>
-            These questions control what appears in the daily check-in and
-            low-energy mode.
-          </p>
-        </div>
-
-        <div className="question-settings-list">
-          {questions.map((question) => {
-            const isEditing = editingQuestionId === question.id;
-
-            return (
-              <article className="question-settings-card" key={question.id}>
-                <div>
-                  {isEditing ? (
-                    <div className="edit-question-form">
-                      <label htmlFor={`edit-${question.id}`}>
-                        <span className="question-label">Question label</span>
-                      </label>
-
-                      <input
-                        id={`edit-${question.id}`}
-                        type="text"
-                        value={editedLabel}
-                        onChange={(event) => setEditedLabel(event.target.value)}
-                      />
-
-                      <div className="settings-actions">
-                        <button
-                          className="small-button"
-                          type="button"
-                          onClick={() => saveEditedLabel(question)}
-                        >
-                          Save
-                        </button>
-
-                        <button
-                          className="small-button secondary"
-                          type="button"
-                          onClick={cancelEditing}
-                        >
-                          Cancel
-                        </button>
-                      </div>
-                    </div>
-                  ) : (
-                    <>
-                      <h3>{question.label}</h3>
-
-                      <p>
-                        Type: <strong>{question.type}</strong>
-                        <br />
-                        Importance: <strong>{question.importance}</strong>
-                        <br />
-                        Status:{" "}
-                        <strong>
-                          {question.isActive ? "Active" : "Paused"}
-                        </strong>
-                      </p>
-
-                      <div className="settings-actions">
-                        <button
-                          className="small-button"
-                          type="button"
-                          onClick={() => startEditing(question)}
-                        >
-                          Edit label
-                        </button>
-
-                        <button
-                          className="small-button secondary"
-                          type="button"
-                          onClick={() => toggleQuestionActive(question)}
-                        >
-                          {question.isActive ? "Pause question" : "Reactivate"}
-                        </button>
-                      </div>
-                    </>
-                  )}
-                </div>
-
-                {question.scaleId && (
-                  <p className="question-pill">Scale: {question.scaleId}</p>
-                )}
-
-                {question.options && (
-                  <div className="question-options-preview">
-                    <p>Options:</p>
-                    <ul>
-                      {question.options.map((option) => (
-                        <li key={option}>{option}</li>
-                      ))}
-                    </ul>
-                  </div>
-                )}
-              </article>
-            );
-          })}
-        </div>
-      </div>
+  return <section>
+    <h2>Daily questions</h2>
+    {write.error && <p role="alert">{write.error}</p>}
+    {write.status && <p role="status">{write.status}</p>}
+    {editing ? <form className="card" onSubmit={save}>
+      <fieldset className="stack" disabled={write.busy}>
+        <label>Question label<input required name="label" defaultValue={editing.label}/></label>
+        <label>Type<select value={type} disabled={!!editing.id} onChange={e => setType(e.target.value)}>
+          <option value="text">Text</option><option value="scale">Scale (0–10)</option><option value="choice">Choice</option>
+        </select></label>
+        {type === "choice" && <label>Choices, one per line<textarea required name="choices" rows="5"
+          defaultValue={editing.options?.join("\n")}/></label>}
+        {type === "scale" && !editing.scaleId && <>
+          <label>0 means<input required name="min" defaultValue={editing.guide?.minLabel}/></label>
+          <label>10 means<input required name="max" defaultValue={editing.guide?.maxLabel}/></label>
+        </>}
+        <label className="row"><input type="checkbox" name="essential" defaultChecked={editing.importance === "essential"}/>Include in low energy</label>
+        <button className="primary">Save question</button>
+        <button type="button" onClick={() => setEditing(null)}>Cancel</button>
       </fieldset>
-    </section>
-  );
+    </form> : <>
+      <button className="primary" onClick={() => { setEditing({}); setType("text"); }}>Add question</button>
+      {questions.map(q => <article key={q.id} className="card">
+        <strong>{q.label}</strong>
+        <p>{q.isActive ? "Active" : "Paused"} · {q.importance === "essential" ? "Both modes" : "Detailed only"}</p>
+        <div className="row"><button disabled={write.busy} onClick={() => { setEditing(q); setType(q.type); document.querySelector("main section")?.scrollIntoView(); }}>Edit</button>
+          <button disabled={write.busy} onClick={() => write.run(() => updateDailyQuestion({ ...q, isActive: !q.isActive }))}>
+            {q.isActive ? "Pause" : "Reactivate"}</button></div>
+      </article>)}
+    </>}
+  </section>;
 }
-
-export default SetupPage;

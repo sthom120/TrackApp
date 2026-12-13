@@ -10,11 +10,17 @@ import * as storage from "../src/data/traceDb";
 
 const now = new Date("2026-12-12T22:35Z");
 const change = (field, value) => fireEvent.change(field, { target: { value } });
+const button = name => screen.getByRole("button", { name });
+const score = (name, n) => fireEvent.click(within(screen.getByRole("group", { name })).getByRole("button", { name: String(n) }));
+const start = async () => fireEvent.click(await screen.findByRole("button", { name: "Start check-in" }));
 const click = name => fireEvent.click(screen.getByRole("button", { name }));
 
 afterEach(async () => {
   cleanup();
   vi.restoreAllMocks();
+  await storage.db.drafts.clear();
+  await storage.db.treatments.clear();
+  await storage.db.preferences.clear();
   await storage.db.dailyLogs.clear();
   await storage.db.symptomEvents.clear();
   await storage.db.dailyQuestions.clear();
@@ -45,18 +51,18 @@ it("keeps a failed symptom draft, locks repeated submits and clears only after s
 it("retains failed daily input and only writes visible, answered questions", async () => {
   const save = vi.spyOn(storage, "saveDailyLog").mockRejectedValueOnce(new Error("Write failed"));
   render(<DailyLogForm now={now} questions={dailyQuestions} entries={[]} />);
-  const pain = screen.getByLabelText(/How was your pain/);
-  expect(pain.value).toBe("");
-  change(pain, "0");
-  change(screen.getByLabelText(/How was your sleep/), "4");
+  expect(screen.getAllByText("Unanswered")).toHaveLength(2);
+  score(/How was your pain/, 0);
+  click("Detailed");
+  score(/How was your sleep/, 4);
   click("Low energy");
   click("Save daily log");
   await screen.findByRole("alert");
-  expect(pain.value).toBe("0");
+  expect(screen.getByText(/0\/10 No pain/)).toBeTruthy();
   expect(save.mock.calls[0][1]).toMatchObject({ date: "2026-12-13" });
   expect(save.mock.calls[0][1].answers).toEqual({ "pain-severity": 0 });
-  click("Standard");
-  expect(screen.getByLabelText(/How was your sleep/).value).toBe("4");
+  click("Detailed");
+  expect(screen.getByText(/4\/10/)).toBeTruthy();
 });
 
 it("shows older custom answers, including unknown IDs and genuine zero", () => {
@@ -71,26 +77,33 @@ it("shows older custom answers, including unknown IDs and genuine zero", () => {
 it("keeps drafts on navigation, updates a backdated log in place and confirms deletion", async () => {
   const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
   render(<App />);
-  const day = await screen.findByLabelText("Check-in date");
-  change(day, "2020-01-01");
-  const pain = screen.getByLabelText(/How was your pain/);
-  change(pain, "0");
-  const symptom = screen.getByLabelText(/What happened/);
-  change(symptom, "Migraine");
-  click("Timeline");
+  await start();
+  change(screen.getByLabelText("Check-in date"), "2020-01-01");
+  score(/How was your pain/, 0);
   click("Today");
+  click("Other symptoms");
+  change(screen.getByLabelText(/What happened/), "Migraine");
+  click("History");
+  click("Today");
+  await screen.findByText(/Migraine ·/);
+  const resume = async name => fireEvent.click(within((await screen.findByText(name)).closest("article")).getByText("Resume"));
+  await resume(/Migraine ·/);
   expect(screen.getByLabelText(/What happened/).value).toBe("Migraine");
-  expect(screen.getByLabelText(/How was your pain/).value).toBe("0");
+  click("Today");
+  await resume(/Daily check-in ·/);
+  expect(screen.getByText(/0\/10/)).toBeTruthy();
   click("Save daily log");
-  await screen.findByRole("button", { name: "Update daily log" });
-  change(pain, "6");
+  await screen.findByText("Changes saved.");
+  click("History");
+  fireEvent.click(await screen.findByRole("button", { name: "Edit" }));
+  score(/How was your pain/, 6);
   click("Update daily log");
   await waitFor(async () => {
     expect(await storage.db.dailyLogs.toArray()).toMatchObject([
       { date: "2020-01-01", answers: { "pain-severity": 6 }, revision: 2 },
     ]);
   });
-  click("Timeline");
+  await screen.findByText("Changes saved.");
   click("Delete");
   expect(confirm).toHaveBeenCalledTimes(1);
   expect(await storage.db.dailyLogs.count()).toBe(1);
@@ -105,12 +118,12 @@ it("edits an older event through Timeline, preserving its instant and clearing s
     symptomName: "Cold", startedAt: "2020-06-01T23:50:32.000Z", severity: 5,
   });
   render(<App />);
-  await screen.findByLabelText("Check-in date");
-  click("Timeline");
+  await screen.findByRole("button", { name: "Start check-in" });
+  click("History");
   click("Edit");
   const editor = within(screen.getByText("Edit symptom event").closest("form"));
   change(editor.getByLabelText(/What happened/), "Cough");
-  change(editor.getByLabelText(/How intense/), "");
+  click("Clear severity");
   click("Update symptom event");
   await screen.findByText("Changes saved.");
   expect(await storage.db.symptomEvents.toArray()).toMatchObject([
@@ -127,7 +140,7 @@ it("rolls over an idle check-in at local midnight but keeps an unfinished day pi
   expect(date.value).toBe("2026-12-12");
   rerender(form(after));
   expect(date.value).toBe("2026-12-13");
-  change(screen.getByLabelText(/How was your pain/), "2");
+  score(/How was your pain/, 2);
   rerender(form(new Date("2026-12-13T14:00:00Z")));
   expect(date.value).toBe("2026-12-13");
 });
@@ -138,13 +151,123 @@ it("keeps ambiguous older entries separate and lets the user edit just one", asy
     id, date: "2020-01-01", answers: { comments: id }, legacy: true,
   })));
   render(<App />);
-  change(await screen.findByLabelText("Check-in date"), "2020-01-01");
+  await start();
+  change(screen.getByLabelText("Check-in date"), "2020-01-01");
   expect(screen.getByText(/Multiple older entries/)).toBeTruthy();
-  click("Timeline");
+  click("History");
   fireEvent.click(screen.getAllByRole("button", { name: "Edit" })[0]);
-  change(screen.getByLabelText(/Any comments about today/), "Revised");
+  click("Detailed");
+  change(screen.getByRole("textbox", { name: /Any comments about today/ }), "Revised");
   click("Update daily log");
   await screen.findByText("Changes saved.");
   const logs = await storage.db.dailyLogs.toArray();
   expect(logs.map(log => log.answers.comments)).toEqual(["Revised", "b"]);
+});
+
+it("quick logs a symptom with no implied severity and resolves it in History", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Pain" }));
+  click("Ongoing");
+  click("Save symptom event");
+  await screen.findByText("Changes saved.");
+  const [saved] = await storage.db.symptomEvents.toArray();
+  expect(saved).toMatchObject({ symptomName: "Pain", severity: null, ongoing: true });
+  expect(await storage.db.drafts.count()).toBe(0);
+  click("History");
+  fireEvent.click(await screen.findByRole("button", { name: "Mark resolved" }));
+  await screen.findByText("Marked resolved.");
+  const updated = await storage.db.symptomEvents.get(saved.id);
+  expect(updated.ongoing).toBe(false);
+  expect(updated.endedAt).toMatch(/Z$/);
+});
+
+it("starts low energy, records stiffness and remembers detailed preference", async () => {
+  render(<App />);
+  await start();
+  expect(button("Low energy").getAttribute("aria-pressed")).toBe("true");
+  expect(screen.queryByText(/How was your sleep/)).toBeNull();
+  click("15–30 minutes");
+  click("Detailed");
+  click("Save daily log");
+  await screen.findByText("Changes saved.");
+  expect((await storage.db.dailyLogs.toArray())[0].answers).toEqual({ "morning-stiffness": "15–30 minutes" });
+  cleanup();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Edit check-in" }));
+  expect(button("Detailed").getAttribute("aria-pressed")).toBe("true");
+  expect(button("15–30 minutes").getAttribute("aria-pressed")).toBe("true");
+});
+
+it("recovers location-specific sides and relief observations after remount", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Joint swelling" }));
+  fireEvent.click(screen.getByText("Location & sensations"));
+  click("Knees");
+  click("Hands");
+  change(screen.getByLabelText("Knees · side"), "Left");
+  change(screen.getByLabelText("Hands · side"), "Right");
+  fireEvent.click(screen.getByText("Context & relief"));
+  click("Ice");
+  change(screen.getByLabelText(/Ice · observed/), "Helped");
+  cleanup();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  click("Save symptom event");
+  await screen.findByText("Changes saved.");
+  expect(await storage.db.symptomEvents.toArray()).toMatchObject([{
+    sites: { Knees: "Left", Hands: "Right" }, relief: { Ice: "Helped" },
+  }]);
+});
+
+it("reuses a treatment name and preserves a missed event without a dose", async () => {
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Log treatment" }));
+  change(screen.getByLabelText("Treatment name"), "Example");
+  change(screen.getByLabelText("Status"), "Missed");
+  click("Save treatment");
+  await screen.findByText("Changes saved.");
+  expect(await storage.db.treatments.toArray()).toMatchObject([{ name: "Example", action: "Missed", dose: "" }]);
+  click("Log treatment");
+  fireEvent.click(await screen.findByRole("button", { name: "Example" }));
+  expect(screen.getByLabelText("Treatment name").value).toBe("Example");
+});
+
+it("recovers a daily zero after remount and confirms discard", async () => {
+  render(<App />);
+  await start();
+  score(/How was your pain/, 0);
+  cleanup();
+  render(<App />);
+  fireEvent.click(await screen.findByRole("button", { name: "Resume" }));
+  expect(screen.getByText(/0\/10 No pain/)).toBeTruthy();
+  click("Today");
+  vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  click("Discard");
+  expect(await storage.db.drafts.count()).toBe(1);
+  click("Discard");
+  await waitFor(async () => expect(await storage.db.drafts.count()).toBe(0));
+});
+
+it("keeps a saved custom scale's original endpoints after editing the question", async () => {
+  render(<App />);
+  await screen.findByRole("button", { name: "Start check-in" });
+  click("More");
+  click("Add question");
+  change(screen.getByLabelText("Question label"), "My scale");
+  change(screen.getByLabelText("Type"), "scale");
+  change(screen.getByLabelText("0 means"), "None");
+  change(screen.getByLabelText("10 means"), "Maximum");
+  click("Save question");
+  await screen.findByText("My scale");
+  click("Today");
+  await start();
+  click("Detailed");
+  score("My scale", 3);
+  click("Save daily log");
+  await screen.findByText("Changes saved.");
+  const q = (await storage.db.dailyQuestions.toArray()).find(q => q.label === "My scale");
+  await storage.updateDailyQuestion({ ...q, label: "Changed", guide: { ...q.guide, maxLabel: "Different" } });
+  click("History");
+  expect(await screen.findByText("My scale")).toBeTruthy();
+  expect(screen.getByText(/10 = Maximum/)).toBeTruthy();
 });

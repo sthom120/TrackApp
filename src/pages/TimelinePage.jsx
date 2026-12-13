@@ -1,63 +1,69 @@
 import { useState } from "react";
-import { deleteRecord } from "../data/traceDb";
+import { Pencil, Trash2 } from "lucide-react";
+import { deleteRecord, entryDay, resolveSymptom } from "../data/traceDb";
+import { formatDay, title } from "../data/options";
+import { newId } from "../data/records";
 import RecordDetails from "../components/RecordDetails";
-import DailyLogForm from "../components/DailyLogForm";
-import QuickSymptomLogForm from "../components/QuickSymptomLogForm";
 import { useWrite } from "../useWrite";
 
-const filters = { all: "All", daily: "Daily logs", "symptom-event": "Symptom events" };
-
-export default function TimelinePage({ entries, questions, now, active }) {
-  const [filter, setFilter] = useState("all");
-  const [editing, setEditing] = useState(null);
-  const [notice, setNotice] = useState("");
+export default function TimelinePage({ entries, open }) {
+  const [type, setType] = useState("");
+  const [symptom, setSymptom] = useState("");
+  const [from, setFrom] = useState("");
+  const [to, setTo] = useState("");
   const write = useWrite();
-  if (!active && !editing) return null;
-  const filtered = entries.filter(e => filter === "all" || filter === e.type);
-  const Editor = editing?.type === "daily" ? DailyLogForm : QuickSymptomLogForm;
+  const symptoms = [...new Set(entries.filter(e => e.type === "symptom-event").map(e => e.symptomName))];
+  const filtered = entries.filter(e => (!type || type === e.type) &&
+    (!symptom || symptom === e.symptomName) && (!from || entryDay(e) >= from) && (!to || entryDay(e) <= to));
 
-  function remove(entry) {
-    const description = entry.type === "daily" ? "daily log for " + entry.date :
-      entry.symptomName + " at " + new Date(entry.startedAt).toLocaleString();
-    if (!window.confirm("Permanently delete this " + description + "?")) return;
-    setNotice("");
-    write.run(() => deleteRecord(entry), "Entry deleted.", "Deleting…");
+  function remove(e) {
+    if (window.confirm("Permanently delete " + title(e) + " for " + entryDay(e) + "?")) {
+      write.run(() => deleteRecord(e), "Entry deleted.", "Deleting…");
+    }
   }
 
-  return (
-    <section className="page">
-      <p className="page-eyebrow">Timeline</p>
-      <h1>Your health timeline</h1>
-      {editing ? <Editor editing={editing} entries={entries} questions={questions} now={now}
-        onDone={(saved = true) => {
-          setEditing(null);
-          setNotice(saved ? "Changes saved." : "");
-        }} /> : <>
-        <div className="timeline-filters">
-          {Object.entries(filters).map(([id, name]) =>
-            <button key={id} className={"filter-button" + (id === filter ? " active" : "")}
-              onClick={() => setFilter(id)}>{name}</button>
-          )}
+  return <>
+    <div className="between"><h1>History</h1>
+      <button className="link" onClick={() => open("daily", null, null, {
+        id: newId(), type: "daily", date: "",
+      })}>Add past check-in</button>
+    </div>
+    <details className="card">
+      <summary>Filters · {filtered.length} {filtered.length === 1 ? "entry" : "entries"}</summary>
+      <div className="pair">
+        <label>From<input type="date" value={from} onChange={e => setFrom(e.target.value)}/></label>
+        <label>To<input type="date" value={to} onChange={e => setTo(e.target.value)}/></label>
+      </div>
+      <label>Entry type<select value={type} onChange={e => { setType(e.target.value); setSymptom(""); }}>
+        <option value="">All entries</option><option value="daily">Daily logs</option>
+        <option value="symptom-event">Symptoms</option><option value="treatment">Treatments</option>
+      </select></label>
+      <label>Symptom<select value={symptom} onChange={e => { setSymptom(e.target.value); setType(""); }}>
+        <option value="">All symptoms</option>{symptoms.map(s => <option key={s}>{s}</option>)}
+      </select></label>
+      <button onClick={() => { setType(""); setSymptom(""); setFrom(""); setTo(""); }}>Clear filters</button>
+    </details>
+    {write.status && <p role="status">{write.status}</p>}
+    {write.error && <p role="alert">{write.error}</p>}
+    {!filtered.length && <p>No matching entries.</p>}
+    {filtered.map((e,i) => <div key={e.type + e.id}>
+      {(!i || entryDay(filtered[i-1]) !== entryDay(e)) && <h2 className="group">{formatDay(entryDay(e))}</h2>}
+      <article className="card">
+        <div className="between"><h3>{title(e)}</h3>
+          {e.startedAt && <small>{new Date(e.startedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}</small>}
         </div>
-        {(notice || write.status) && <p role="status">{notice || write.status}</p>}
-        {write.error && <p role="alert">{write.error}</p>}
-        <div className="timeline-list">
-          {!filtered.length && <p>No entries match this filter yet.</p>}
-          {filtered.map(entry =>
-            <article className="timeline-card" key={entry.type + entry.id}>
-              <RecordDetails record={entry} />
-              {entry.type === "daily" && entry.createdAt &&
-                <p>First saved {new Date(entry.createdAt).toLocaleString()}</p>}
-              <div className="settings-actions">
-                <button className="small-button" disabled={write.busy}
-                  onClick={() => { write.reset(); setEditing(entry); window.scrollTo(0, 0); }}>Edit</button>
-                <button className="small-button secondary" disabled={write.busy}
-                  onClick={() => remove(entry)}>Delete</button>
-              </div>
-            </article>
-          )}
+        {e.type === "daily" && e.createdAt && <small>First saved {new Date(e.createdAt).toLocaleString()}</small>}
+        {e.legacy && <p>Older entry · date and answers may be uncertain</p>}
+        {e.action && <p>{e.action} {e.dose}</p>}
+        {e.severity != null && <p>Severity {e.severity}/10</p>}
+        {e.ongoing && <div className="between"><strong>Ongoing</strong>
+          <button disabled={write.busy} onClick={() => write.run(() => resolveSymptom(e), "Marked resolved.")}>Mark resolved</button></div>}
+        <details><summary>Details</summary><RecordDetails record={e}/></details>
+        <div className="row">
+          <button disabled={write.busy} onClick={() => open(e.type,e)}><Pencil size={16}/>Edit</button>
+          <button disabled={write.busy} className="link danger" onClick={() => remove(e)}><Trash2 size={16}/>Delete</button>
         </div>
-      </>}
-    </section>
-  );
+      </article>
+    </div>)}
+  </>;
 }
