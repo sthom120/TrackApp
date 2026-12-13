@@ -1,6 +1,6 @@
 # Trace 1.0.0 release checklist
 
-The release branch is `release/mobile-v1`. Publication requires explicit approval. The preferred production target is a dedicated Cloudflare Pages hostname. GitHub Pages remains available as an alternative. Neither build transfers existing journal data.
+Production uses the existing [Trace Worker](https://trace-health-journal.sthom120.workers.dev/). GitHub Pages remains available as an alternative. Neither build transfers existing journal data.
 
 ## Verify the candidate
 
@@ -30,32 +30,29 @@ Both browser scripts use disposable profiles and synthetic entries. The mobile s
 
 Review the exact commit, test outcomes and deployment directory before publication. The expected files are index.html, sw.js, manifest.webmanifest, three Trace PNGs and hashed JS and CSS in assets. Never upload the repository, screenshots, test output or private exports. Keep credentials outside tracked files. Vite client variables are public.
 
-## Cloudflare Pages
+## Cloudflare Workers with Git integration
 
-Use a new project and reserve one stable HTTPS hostname exclusively for Trace. The expected address is `https://<project-name>.pages.dev/` or a dedicated custom hostname. Keep analytics, injected scripts, HTML transformations and automatic minification disabled. Changes to the files after building can invalidate offline asset checks.
-
-### Controlled first release
-
-After approval, run all checks above with the root build last. In Workers & Pages create a Pages project using [Direct Upload](https://developers.cloudflare.com/pages/get-started/direct-upload/). Select only the verified `dist` directory. Check the project name and publish. This option allows manual publication without linking the repository. Cloudflare requires a new project to switch a Direct Upload project to Git integration. A new hostname requires a data transfer.
-
-### Git-backed alternative
-
-If automated builds are preferred, choose [Git integration](https://developers.cloudflare.com/pages/get-started/git-integration/) when creating the project. Connecting and saving the project can trigger deployment. Wait for approval first.
+Keep the existing Worker and hostname. Open **Workers & Pages → trace-health-journal → Settings → Build** and check the Git connection and [Workers Builds settings](https://developers.cloudflare.com/workers/ci-cd/builds/configuration/).
 
 | Setting | Value |
 | --- | --- |
-| Repository | sthom120/TrackApp |
-| Production branch | main |
-| Root directory | Repository root |
-| Framework preset | None |
+| Connected repository | `sthom120/TrackApp` |
+| Production branch | `main` |
+| Root directory | Repository root (`/` in the dashboard) |
 | Build command | `npm run build:root` |
-| Output directory | `dist` |
-| Build variable | `NODE_VERSION=24.19.0` |
-| Secrets or runtime bindings | None |
+| Deploy command | `npx wrangler@4 deploy --config wrangler.jsonc --autoconfig=false` |
+| Node version | Node 24 (tested with `NODE_VERSION=24.19.0`) |
+| Workers.dev address | Keep `https://trace-health-journal.sthom120.workers.dev/` enabled under Domains & Routes |
 
-Use the [Cloudflare build image settings](https://developers.cloudflare.com/pages/configuration/build-image/) and commit the lockfile. Restrict or disable preview builds using [branch controls](https://developers.cloudflare.com/pages/configuration/branch-build-controls/). Do not enter real journal data on previews. Git integration deploys independently of GitHub Actions. Require the GitHub verification job before merging to main and restrict direct pushes. For manual promotion, prefer Direct Upload.
+Keep the existing build credentials. No application secrets, runtime bindings, backend or framework plugin are needed. Leave analytics and HTML transformations disabled. Use the existing preview policy. Production deployment should only follow an approved merge to main.
 
-The root build uses `/` for Vite, registration and manifest scope. The worker caches the canonical directory URL to avoid [Cloudflare's index.html redirects](https://developers.cloudflare.com/pages/configuration/serving-pages/). It verifies the build hashes before activation. Serve the original response bodies and allow updates to sw.js. Do not override the host's normal revalidation with a long-lived cache rule for the worker or HTML.
+To check the configuration locally without uploading, run `npx.cmd wrangler@4 deploy --config wrangler.jsonc --autoconfig=false --dry-run` immediately after the root build.
+
+The build runs Vite once with base `/`. The checked-in [Wrangler configuration](wrangler.jsonc) selects the existing Worker and serves only `./dist` as [static assets](https://developers.cloudflare.com/workers/static-assets/). It intentionally has no script entry point or custom build command. A valid config prevents [automatic framework configuration](https://developers.cloudflare.com/workers/framework-guides/automatic-configuration/). Keep the build and deploy commands separate. Running `npm run build` after the root build replaces it with the GitHub Pages version, whose `/TrackApp/` URLs break this hostname.
+
+After merging, confirm the production build uses the merged commit. Retry that commit if necessary. Check that the log shows a single root build followed by asset upload, with no plugin installation or second Vite build. A deployment of an older commit will lack this configuration.
+
+Open the live site in a fresh profile. Verify the JS and CSS under `/assets/` return their correct content types, and that `/manifest.webmanifest`, `/trace-180.png`, `/trace-192.png`, `/trace-512.png` and `/sw.js` load directly. Check the worker scope is `/`, then reload offline. Do not clear an existing journal's site data while troubleshooting.
 
 ## GitHub Pages and independent checks
 
