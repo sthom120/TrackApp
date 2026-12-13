@@ -27,11 +27,11 @@ export const symptomTemplates = [
   },
   {
     id: "fatigue-energy",
-    name: "Fatigue / energy",
+    name: "Fatigue",
     description:
       "Track energy levels, crashes, rest, activity, and daily functioning.",
     suggestedQuestions: [
-      "How was your energy today?",
+      "How severe was your fatigue today?",
       "Did you have an energy crash?",
       "What time of day was hardest?",
       "Did rest help?",

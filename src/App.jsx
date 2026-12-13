@@ -1,5 +1,7 @@
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import "./App.css";
+import { liveQuery } from "dexie";
+import { readRecords, seedDailyQuestionsIfNeeded } from "./data/traceDb";
 
 import BottomNav from "./components/BottomNav";
 
@@ -22,7 +24,35 @@ const pages = {
 function App() {
   const [activePage, setActivePage] = useState("today");
 
-  const ActivePage = pages[activePage];
+  const [data, setData] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [now, setNow] = useState(() => new Date());
+
+  useEffect(() => {
+    let subscription;
+    let active = true;
+    seedDailyQuestionsIfNeeded().then(() => {
+      if (active) subscription = liveQuery(readRecords).subscribe({
+        next: setData, error: () => setFailed(true),
+      });
+    }).catch(() => { if (active) setFailed(true); });
+    let timer;
+    function tick() {
+      clearTimeout(timer);
+      setNow(new Date());
+      timer = setTimeout(tick, 60000 - Date.now() % 60000);
+    }
+    timer = setTimeout(tick, 60000 - Date.now() % 60000);
+    window.addEventListener("focus", tick);
+    document.addEventListener("visibilitychange", tick);
+    return () => {
+      active = false;
+      subscription?.unsubscribe();
+      clearTimeout(timer);
+      window.removeEventListener("focus", tick);
+      document.removeEventListener("visibilitychange", tick);
+    };
+  }, []);
 
   return (
     <div className="app-shell">
@@ -32,7 +62,13 @@ function App() {
       </header>
 
       <main className="app-main">
-        <ActivePage />
+        {failed && <p role="alert">Cannot read local records. Check browser storage before continuing.</p>}
+        {!data && !failed && <p>Loading local records…</p>}
+        {data && Object.entries(pages).map(([id, Page]) => (
+          <div key={id} hidden={id !== activePage}>
+            <Page {...data} now={now} active={id === activePage} />
+          </div>
+        ))}
       </main>
 
       <BottomNav activePage={activePage} onPageChange={setActivePage} />

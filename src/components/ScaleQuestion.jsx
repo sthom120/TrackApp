@@ -1,6 +1,6 @@
 function ScaleQuestion({ question, value, onChange, scaleGuide }) {
   const selectedDescriptor = scaleGuide?.descriptors.find(
-    (descriptor) => descriptor.value === Number(value)
+    (descriptor) => descriptor.value === value
   );
 
   return (
@@ -9,29 +9,16 @@ function ScaleQuestion({ question, value, onChange, scaleGuide }) {
         <span className="question-label">{question.label}</span>
         {scaleGuide && (
           <span className="question-helper">
-            {scaleGuide.minLabel} → {scaleGuide.maxLabel}
+            {scaleGuide.name} · 0 = {scaleGuide.minLabel}, 10 = {scaleGuide.maxLabel}
           </span>
         )}
       </label>
 
-      <div className="scale-row">
-        <span>0</span>
-
-        <input
-          id={question.id}
-          type="range"
-          min="0"
-          max="10"
-          value={value}
-          onChange={(event) => onChange(question.id, Number(event.target.value))}
-        />
-
-        <span>10</span>
-      </div>
-
-      <p className="scale-value">
-        Selected: <strong>{value}/10</strong>
-      </p>
+      <select id={question.id} value={value ?? ""}
+        onChange={event => onChange(question.id, event.target.value === "" ? null : Number(event.target.value))}>
+        <option value="">Unanswered</option>
+        {Array.from({ length: 11 }, (_, i) => <option key={i} value={i}>{i}/10</option>)}
+      </select>
 
       {selectedDescriptor && (
         <p className="scale-descriptor">{selectedDescriptor.label}</p>

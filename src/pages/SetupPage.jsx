@@ -1,22 +1,15 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 
-import { getDailyQuestions, updateDailyQuestion } from "../data/traceDb";
+import { updateDailyQuestion } from "../data/traceDb";
+import { newId } from "../data/records";
+import { useWrite } from "../useWrite";
 
-function SetupPage() {
-  const [questions, setQuestions] = useState([]);
+function SetupPage({ questions }) {
+  const write = useWrite();
   const [editingQuestionId, setEditingQuestionId] = useState(null);
   const [editedLabel, setEditedLabel] = useState("");
   const [newQuestionLabel, setNewQuestionLabel] = useState("");
   const [newQuestionImportance, setNewQuestionImportance] = useState("useful");
-
-  useEffect(() => {
-    async function loadQuestions() {
-      const savedQuestions = await getDailyQuestions();
-      setQuestions(savedQuestions);
-    }
-
-    loadQuestions();
-  }, []);
 
   function startEditing(question) {
     setEditingQuestionId(question.id);
@@ -40,15 +33,10 @@ function SetupPage() {
       label: trimmedLabel,
     };
 
-    await updateDailyQuestion(updatedQuestion);
-
-    setQuestions((currentQuestions) =>
-      currentQuestions.map((currentQuestion) =>
-        currentQuestion.id === question.id ? updatedQuestion : currentQuestion
-      )
-    );
-
-    cancelEditing();
+    await write.run(async () => {
+      await updateDailyQuestion(updatedQuestion);
+      cancelEditing();
+    });
   }
 
   async function toggleQuestionActive(question) {
@@ -57,13 +45,9 @@ function SetupPage() {
       isActive: !question.isActive,
     };
 
-    await updateDailyQuestion(updatedQuestion);
-
-    setQuestions((currentQuestions) =>
-      currentQuestions.map((currentQuestion) =>
-        currentQuestion.id === question.id ? updatedQuestion : currentQuestion
-      )
-    );
+    await write.run(async () => {
+      await updateDailyQuestion(updatedQuestion);
+    });
   }
 
   async function addNewQuestion(event) {
@@ -76,18 +60,18 @@ function SetupPage() {
     }
 
     const newQuestion = {
-      id: `custom-${Date.now()}`,
+      id: `custom-${newId()}`,
       label: trimmedLabel,
       type: "text",
       importance: newQuestionImportance,
       isActive: true,
     };
 
-    await updateDailyQuestion(newQuestion);
-
-    setQuestions((currentQuestions) => [...currentQuestions, newQuestion]);
-    setNewQuestionLabel("");
-    setNewQuestionImportance("useful");
+    await write.run(async () => {
+      await updateDailyQuestion(newQuestion);
+      setNewQuestionLabel("");
+      setNewQuestionImportance("useful");
+    });
   }
 
   return (
@@ -100,6 +84,9 @@ function SetupPage() {
         customised so Trace can adapt to what you actually need to track.
       </p>
 
+      {write.status && <p role="status">{write.status}</p>}
+      {write.error && <p role="alert">{write.error}</p>}
+      <fieldset className="entry-fields" disabled={write.busy}>
       <div className="settings-section">
         <div className="settings-section-heading">
           <h2>Add a daily question</h2>
@@ -254,6 +241,7 @@ function SetupPage() {
           })}
         </div>
       </div>
+      </fieldset>
     </section>
   );
 }

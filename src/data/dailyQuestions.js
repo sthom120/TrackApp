@@ -9,7 +9,7 @@ export const dailyQuestions = [
   },
   {
     id: "energy-level",
-    label: "How was your energy today?",
+    label: "How severe was your fatigue today?",
     type: "scale",
     scaleId: "fatigue",
     importance: "essential",

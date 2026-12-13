@@ -23,6 +23,8 @@ function ChoiceQuestion({ question, value, onChange }) {
           </label>
         ))}
       </div>
+      {value && <button className="small-button secondary" type="button"
+        onClick={() => onChange(question.id, "")}>Clear choice</button>}
     </fieldset>
   );
 }

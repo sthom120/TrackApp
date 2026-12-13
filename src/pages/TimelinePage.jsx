@@ -1,146 +1,63 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
+import { deleteRecord } from "../data/traceDb";
+import RecordDetails from "../components/RecordDetails";
+import DailyLogForm from "../components/DailyLogForm";
+import QuickSymptomLogForm from "../components/QuickSymptomLogForm";
+import { useWrite } from "../useWrite";
 
-import { getTimelineEntries } from "../data/traceDb";
+const filters = { all: "All", daily: "Daily logs", "symptom-event": "Symptom events" };
 
-function TimelinePage() {
-  const [timelineEntries, setTimelineEntries] = useState([]);
-  const [activeFilter, setActiveFilter] = useState("all");
+export default function TimelinePage({ entries, questions, now, active }) {
+  const [filter, setFilter] = useState("all");
+  const [editing, setEditing] = useState(null);
+  const [notice, setNotice] = useState("");
+  const write = useWrite();
+  if (!active && !editing) return null;
+  const filtered = entries.filter(e => filter === "all" || filter === e.type);
+  const Editor = editing?.type === "daily" ? DailyLogForm : QuickSymptomLogForm;
 
-  useEffect(() => {
-    async function loadTimelineEntries() {
-      const entries = await getTimelineEntries();
-      setTimelineEntries(entries);
-    }
-
-    loadTimelineEntries();
-  }, []);
-
-const filteredEntries = timelineEntries.filter((entry) => {
-  if (activeFilter === "all") {
-    return true;
+  function remove(entry) {
+    const description = entry.type === "daily" ? "daily log for " + entry.date :
+      entry.symptomName + " at " + new Date(entry.startedAt).toLocaleString();
+    if (!window.confirm("Permanently delete this " + description + "?")) return;
+    setNotice("");
+    write.run(() => deleteRecord(entry), "Entry deleted.", "Deleting…");
   }
 
-  return entry.timelineType === activeFilter;
-});
-  
   return (
     <section className="page">
       <p className="page-eyebrow">Timeline</p>
       <h1>Your health timeline</h1>
-
-      <p>
-        This page shows daily logs and quick symptom events together in date and
-        time order.
-      </p>
-
-            <div className="timeline-filters" aria-label="Timeline filters">
-        <button
-          type="button"
-          className={
-            activeFilter === "all" ? "filter-button active" : "filter-button"
-          }
-          onClick={() => setActiveFilter("all")}
-        >
-          All
-        </button>
-
-        <button
-          type="button"
-          className={
-            activeFilter === "daily-log"
-              ? "filter-button active"
-              : "filter-button"
-          }
-          onClick={() => setActiveFilter("daily-log")}
-        >
-          Daily logs
-        </button>
-
-        <button
-          type="button"
-          className={
-            activeFilter === "symptom-event"
-              ? "filter-button active"
-              : "filter-button"
-          }
-          onClick={() => setActiveFilter("symptom-event")}
-        >
-          Symptom events
-        </button>
-      </div>
-
-      <div className="timeline-list">
-        {filteredEntries.length === 0 ? (
-          <p>No entries match this filter yet.</p>
-        ) : (
-          filteredEntries.map((entry) => (
-            <article className="timeline-card" key={entry.id}>
-              <div className="timeline-card-header">
-                <p className="timeline-type">
-                  {entry.timelineType === "daily-log"
-                    ? "Daily log"
-                    : "Symptom event"}
-                </p>
-
-                <time dateTime={entry.timelineDate}>
-                  {new Date(entry.timelineDate).toLocaleString([], {
-                    dateStyle: "medium",
-                    timeStyle: "short",
-                  })}
-                </time>
+      {editing ? <Editor editing={editing} entries={entries} questions={questions} now={now}
+        onDone={(saved = true) => {
+          setEditing(null);
+          setNotice(saved ? "Changes saved." : "");
+        }} /> : <>
+        <div className="timeline-filters">
+          {Object.entries(filters).map(([id, name]) =>
+            <button key={id} className={"filter-button" + (id === filter ? " active" : "")}
+              onClick={() => setFilter(id)}>{name}</button>
+          )}
+        </div>
+        {(notice || write.status) && <p role="status">{notice || write.status}</p>}
+        {write.error && <p role="alert">{write.error}</p>}
+        <div className="timeline-list">
+          {!filtered.length && <p>No entries match this filter yet.</p>}
+          {filtered.map(entry =>
+            <article className="timeline-card" key={entry.type + entry.id}>
+              <RecordDetails record={entry} />
+              {entry.type === "daily" && entry.createdAt &&
+                <p>First saved {new Date(entry.createdAt).toLocaleString()}</p>}
+              <div className="settings-actions">
+                <button className="small-button" disabled={write.busy}
+                  onClick={() => { write.reset(); setEditing(entry); window.scrollTo(0, 0); }}>Edit</button>
+                <button className="small-button secondary" disabled={write.busy}
+                  onClick={() => remove(entry)}>Delete</button>
               </div>
-
-              {entry.timelineType === "daily-log" && (
-                <div>
-                  <h2>Daily check-in</h2>
-
-                  <p>
-                    Pain: {entry.answers["pain-severity"]}/10
-                    <br />
-                    Energy: {entry.answers["energy-level"]}/10
-                    <br />
-                    Sleep: {entry.answers["sleep-quality"]}/10
-                    <br />
-                    Impact: {entry.answers["daily-impact"] || "Not answered"}
-                  </p>
-
-                  {entry.answers.comments && (
-                    <p className="timeline-comment">
-                      “{entry.answers.comments}”
-                    </p>
-                  )}
-                </div>
-              )}
-
-              {entry.timelineType === "symptom-event" && (
-                <div>
-                  <h2>{entry.symptomName}</h2>
-
-                  <p>
-                    Severity: {entry.severity}/10
-                    {entry.location && (
-                      <>
-                        <br />
-                        Location: {entry.location}
-                      </>
-                    )}
-                  </p>
-
-                  {entry.context.length > 0 && (
-                    <p>Context: {entry.context.join(", ")}</p>
-                  )}
-
-                  {entry.comments && (
-                    <p className="timeline-comment">“{entry.comments}”</p>
-                  )}
-                </div>
-              )}
             </article>
-          ))
-        )}
-      </div>
+          )}
+        </div>
+      </>}
     </section>
   );
 }
-
-export default TimelinePage;
