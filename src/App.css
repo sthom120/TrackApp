@@ -82,3 +82,8 @@ details.card { padding-block: 6px; }
   .report h2, .report h3 { break-after: avoid; }
   .report p { break-inside: avoid; }
 }
+
+.reflection { margin-top: 10px; }
+.reflection small { margin-left: auto; }
+.checkin summary { color: white; }
+.checkin :focus-visible { outline-color: white; }

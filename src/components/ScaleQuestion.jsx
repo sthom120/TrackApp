@@ -10,6 +10,7 @@ export default function ScaleQuestion({ question, value, onChange, scaleGuide })
     </div>
     <small aria-live="polite">{value == null ? "Unanswered" : value + "/10"} {selected?.label}</small>
     {scaleGuide && <details><summary>Scale guide</summary>
+      {scaleGuide.name === "Stiffness" && <p>Personal ratings only. This scale has no clinical validation for diagnosis.</p>}
       {scaleGuide.descriptors.map(d => <p key={d.value}>{d.value} · {d.label}</p>)}
     </details>}
   </fieldset>;

@@ -1,12 +1,14 @@
-# Trace 1.0.0
+# Trace 1.1 · Phase 1 development
 
 Trace is a mobile health journal for recording symptoms, daily functioning and treatments. It summarises patient-entered observations for appointments. It makes no diagnoses or recommendations.
 
 ## Everyday use
 
-- **Today** starts with four essential questions. Daily records can be updated in stages. Detailed mode adds sleep, movement, comments and custom questions. A blank answer stays blank. A score of zero counts.
+- **Record now** saves a current check-in. Tap the observation time to backdate or add a label. Record any one or more answers. Detailed mode adds sleep, other symptoms and notes. Blank scores stay blank and zero counts.
+- **Daily reflection** covers the day overall. Return to it at any time. Earlier daily logs keep their original questions. Enable whole-day stiffness severity or wellbeing in More.
+- **Ongoing symptoms** can span days. Choose one symptom to link when saving a current score, or log an event separately. Add observations over time. Mark resolved uses the current time. To enter a different end, edit the episode, turn off Ongoing and open End time or duration. Select Unknown for the start if only the day or duration is known.
 - **Quick logging** saves a symptom in two taps. Optional fields include severity, multiple body locations and sides, descriptors, context, relief observations, notes and duration. Treatment events support reusable names, status, optional dose and observations.
-- **History** groups entries by local day. Filter by date, type or symptom, add past check-ins, edit entries, resolve symptoms and confirm deletions.
+- **History** groups entries by local day. Filter by date, type or symptom, add past reflections, edit entries, resolve symptoms and confirm deletions.
 - **Insights** shows recorded observations over 7, 30 or 90 days or a custom period. Preview a report, choose sections and notes, and print or save a PDF. Appointment questions are temporary.
 - **More** manages favourites, questions, preferred mode, storage and backups.
 
@@ -17,6 +19,10 @@ Records and unfinished entries stay in this browser's IndexedDB database. Trace 
 **Export a full JSON backup before moving devices or changing sites.** Use More → Data and privacy and verify the downloaded file. Store it securely away from the device. CSV and PDF are for review only. Trace does not encrypt the journal or downloads. Anyone with access to the unlocked browser profile may see them. Clearing site data, private browsing, storage eviction or device loss can result in permanent loss.
 
 The browser separates storage by origin and profile. Use one dedicated HTTPS hostname. Paths on the same host share an origin. An installed app can have different storage from a browser tab. See [installation, deployment and recovery](RELEASE.md).
+
+## Phase 1 compatibility
+
+See [data changes and upgrade checks](PHASE1.md). This branch is for local testing with synthetic records. The production release checklist still describes 1.0.
 
 ## Local development
 

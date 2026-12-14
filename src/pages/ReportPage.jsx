@@ -1,5 +1,7 @@
 import { useState } from "react";
 import { counts, scoreText, distribution, exclusions } from "../data/insights";
+import { localDate } from "../data/records";
+import { title } from "../data/options";
 import { entryDay } from "../data/traceDb";
 import RecordDetails from "../components/RecordDetails";
 
@@ -12,7 +14,20 @@ export default function ReportPage({ stats: s, close }) {
   const [concerns, setConcerns] = useState("");
   const [full, patterns, symptoms, ongoing, treatments, details] = include;
   const selected = symptoms ? s.symptoms.filter(e => notes.includes(e.id)) : [];
-  const rows = [...s.logs, ...s.symptoms, ...s.treatments];
+  const rows = [...s.current, ...s.logs, ...s.symptoms, ...s.treatments];
+  function detailRecord(e) {
+    if (e.type === "symptom-event") {
+      const updates = e.updates?.filter(u => {
+        const day = localDate(new Date(u.observedAt));
+        return day >= s.from && day <= s.to;
+      }).map(u => ({ ...u, note: "" }));
+      return { ...e, comments: "", updates };
+    }
+    if (e.type !== "daily") return e;
+    const patternKeys = ["day-stiffness", "morning-stiffness", "daily-impact"];
+    const visible = Object.entries(e.answers).filter(([key]) => patternKeys.includes(key) ? patterns : full);
+    return { ...e, answers: Object.fromEntries(visible) };
+  }
   return <>
     <div className="report-controls">
       <button className="link" onClick={close}>Back to Insights</button>
@@ -40,12 +55,15 @@ export default function ReportPage({ stats: s, close }) {
       <h2>Trace · Health summary</h2>
       <p>{s.from} – {s.to} · Patient-recorded information. No clinical assessment.</p>
       {full && <>
-        <h3>Daily check-ins</h3>
+        <h3>Current check-ins · {s.current.length}</h3>
+        <p>Average pain {scoreText(s.nowPain)}<br/>Fatigue {scoreText(s.nowFatigue)}<br/>Stiffness {scoreText(s.nowStiffness)}</p>
+        <h3>Whole day · reflections and earlier daily logs</h3>
         <p>Days recorded · {s.logs.length} of {s.days}. All four standard essentials completed · {s.complete}.</p>
         <p>Average pain {scoreText(s.pain)}<br/>Average fatigue {scoreText(s.fatigue)}</p>
       </>}
       {patterns && <>
-        <h3>Morning stiffness</h3><p>{distribution(s.stiffness)}</p>
+        <h3>Whole-day stiffness severity</h3><p>{scoreText(s.dayStiffness)}</p>
+        <h3>Morning stiffness duration and status</h3><p>{distribution(s.stiffness)}</p>
         <h3>Impact on normal activities</h3><p>{distribution(s.impact)}</p>
       </>}
       {(full || patterns) && <small>{exclusions(s)}</small>}
@@ -54,7 +72,9 @@ export default function ReportPage({ stats: s, close }) {
         <p>Symptoms · {distribution(s.names, 5)}</p>
         <p>Locations · {distribution(s.locations, 5)}</p>
       </>}
-      {ongoing && <><h3>Ongoing symptoms started in period ({s.ongoing.length})</h3>
+      {ongoing && <><h3>Overlapping from earlier dates ({s.overlaps.length})</h3>
+        {s.overlaps.map(e => <p key={e.id}>{entryDay(e)} · {e.symptomName}</p>)}
+        <h3>Still ongoing today among these episodes ({s.ongoing.length})</h3>
         {s.ongoing.map(e => <p key={e.id}>{entryDay(e)} · {e.symptomName}</p>)}</>}
       {treatments && <><h3>Treatments ({s.treatments.length} events)</h3>
         <p>{distribution(counts(s.treatments.map(e => e.name)))}</p>
@@ -63,13 +83,11 @@ export default function ReportPage({ stats: s, close }) {
       {!!selected.length && <><h3>Selected symptom notes</h3>
         {selected.map(e => <p key={e.id}>{entryDay(e)} · {e.symptomName} · {e.comments}</p>)}</>}
       {concerns && <><h3>Appointment questions</h3><p>{concerns}</p></>}
-      {details && rows.filter(e => e.type === "daily" ? full || patterns : e.type === "treatment" ? treatments : symptoms)
+      {details && rows.filter(e => e.type === "current" ? full : e.type === "daily" ? full || patterns : e.type === "treatment" ? treatments : symptoms)
         .map(e => <section key={e.type + e.id}>
-          <h3>{entryDay(e)} · {e.name ?? e.symptomName ?? "Daily check-in"}</h3>
+          <h3>{entryDay(e)} · {title(e)}</h3>
           {e.type === "treatment" && <p>{e.action} {e.dose}</p>}
-          <RecordDetails record={e.type === "symptom-event" ? { ...e, comments: "" } :
-            e.type === "daily" ? { ...e, answers: Object.fromEntries(Object.entries(e.answers)
-              .filter(([key]) => ["morning-stiffness", "daily-impact"].includes(key) ? patterns : full)) } : e}/>
+          <RecordDetails record={detailRecord(e)}/>
         </section>)}
     </article>
     <button className="primary report-controls" onClick={() => window.print()}>Print or save as PDF</button>

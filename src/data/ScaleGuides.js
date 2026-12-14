@@ -1,4 +1,12 @@
 export const scaleGuides = {
+  stiffness: {
+    id: "stiffness", name: "Stiffness", minLabel: "No stiffness", maxLabel: "Extremely hard to move",
+    descriptors: Array.from({ length: 11 }, (_, value) => ({
+      value, label: !value ? "No stiffness" : value <= 3 ? "Mild · slight resistance to movement" :
+        value <= 6 ? "Moderate · moving takes effort" : value <= 8 ? "Severe · movement is difficult" :
+          "Extreme · very little freedom of movement",
+    })),
+  },
   pain: {
     id: "pain",
     name: "Pain",

@@ -3,7 +3,7 @@ import { createBackup, parseBackup, recordsCsv, restore, stores } from "../data/
 import { localDate } from "../data/records";
 import { useWrite } from "../useWrite";
 
-const names = ["Daily logs", "Symptoms", "Treatments", "Questions", "Preferences", "Drafts"];
+const names = ["Daily logs", "Symptoms", "Treatments", "Questions", "Preferences", "Current check-ins", "Drafts"];
 const lastKey = "trace.backup.last";
 const snoozeKey = "trace.backup.dismissed";
 const dayMs = 86400000;

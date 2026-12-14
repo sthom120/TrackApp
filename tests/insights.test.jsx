@@ -46,3 +46,18 @@ it("previews only selected sections, questions and symptom notes", () => {
   expect(report.getByText("morning-stiffness")).toBeTruthy();
   expect(report.queryByText("pain-severity")).toBeNull();
 });
+
+it("reports current scores separately and includes episodes carried in from earlier days", () => {
+  const result = insights([
+    daily("2021-01-01",{"pain-severity":9}),
+    {type:"current",observedAt:"2021-01-01T00:00:00Z",answers:{"now-pain":0}},
+    {type:"symptom-event",id:"1",symptomName:"A",startedAt:"2020-12-30T01:00:00Z",ongoing:true},
+    {type:"symptom-event",id:"2",symptomName:"B",startedAt:"2020-12-30T01:00:00Z",endedAt:"2021-01-01T01:00:00Z"},
+  ],"2021-01-01","2021-01-01");
+  const view = render(<ReportPage stats={result}/>);
+  const output = view.container.querySelector("article").textContent;
+  expect(output).toContain("Average pain 0.0/10 · n = 1");
+  expect(output).toContain("Average pain 9.0/10 · n = 1");
+  expect(output).toContain("Overlapping from earlier dates (2)");
+  expect(output).toContain("Still ongoing today among these episodes (1)");
+});

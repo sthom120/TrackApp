@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { dailyQuestions } from "./dailyQuestions";
+import { duration } from "./records";
+import { additions, observationLabels, dailyQuestions } from "./dailyQuestions";
 import { db, entryDay } from "./traceDb";
 
 const text = z.string();
@@ -13,9 +14,10 @@ const guide = z.object({
   descriptors: z.array(z.object({ value: score, label: text })),
 });
 const definition = z.object({
+  scope: z.enum(["current","daily"]).optional(), symptomId: id.optional(),
   id, label: text.min(1), type: z.enum(["choice", "text", "scale"]),
   options: list.min(2).optional(), guide: guide.optional(),
-  scaleId: z.enum(["pain", "fatigue", "sleep"]).optional(),
+  scaleId: z.enum(["pain", "fatigue", "sleep", "stiffness"]).optional(),
 }).refine(q => q.type !== "choice" || !!q.options);
 const question = z.intersection(definition, z.object({
   isActive: z.boolean(), importance: z.enum(["essential", "useful", "detailed"]),
@@ -26,12 +28,18 @@ const snapshots = z.record(id, definition).refine(map => Object.entries(map).eve
 // older records with extra metadata that must survive a round trip.
 const base = {
   id, createdAt: instant.optional(), updatedAt: instant.optional(), revision: z.int().positive().optional(),
+  observedAt: instant.optional(), eventId: id.nullish(),
   name: text.optional(), action: text.optional(), dose: text.optional(), symptomName: text.optional(),
   severity: score.nullish(), ongoing: z.boolean().optional(), startedAt: instant.optional(),
 };
 const daily = z.object({
   ...base, type: z.literal("daily").optional(), date: day, answers,
-  snapshots: snapshots.optional(), legacy: z.boolean().optional(),
+  reflection: z.boolean().optional(), snapshots: snapshots.optional(), legacy: z.boolean().optional(),
+});
+const label = z.enum(["", ...observationLabels]);
+const observation = z.strictObject({
+  id, type: z.literal("current"), observedAt: instant, label, answers, snapshots,
+  createdAt: instant, updatedAt: instant, revision: z.int().positive(), eventId: id.nullish(),
 });
 const attributes = {
   severity: score.nullish(), location: text.optional(), context: list.optional(),
@@ -40,8 +48,11 @@ const attributes = {
 };
 const symptom = z.object({
   ...base, ...attributes, type: z.literal("symptom-event").optional(),
-  symptomName: text.min(1), startedAt: instant, endedAt: instant.nullish(),
-});
+  severityGuide: guide.optional(), symptomName: text.min(1), symptomId: text.optional(), startedAt: instant.nullish(), endedAt: instant.nullish(),
+  observedDate: day.nullish(), approxStart: z.boolean().optional(), approxDuration: z.boolean().optional(),
+  minutes: z.number().nonnegative().nullish(),
+  updates: z.array(z.object({ observedAt: instant, severity: score.nullish(), note: text })).optional(),
+}).refine(e => !!e.startedAt !== !!e.observedDate && (e.minutes == null || (!e.ongoing && !e.endedAt)));
 const action = z.enum(["Taken", "Missed", "Started", "Stopped", "Changed"]);
 const treatment = z.object({
   ...base, type: z.literal("treatment"), startedAt: instant, name: text.min(1),
@@ -50,14 +61,19 @@ const treatment = z.object({
 const editableDay = z.union([day, z.literal("")]);
 const editableTime = z.union([z.iso.time(), z.literal("")]);
 const eventDraft = {
+  startMode: z.enum(["known","unknown","approximate"]).optional(),
+  minutes: z.union([text,z.number()]).optional(), approxDuration: z.boolean().optional(),
+  updateScore: score.nullish(), updateNote: text.optional(),
   id, ...attributes, date: editableDay, time: editableTime, endDate: editableDay.optional(),
   endTime: editableTime.optional(), dose: text.optional(), action: action.optional(),
   name: text.optional(), symptomName: text.optional(),
 };
-const recordStores = { daily: "dailyLogs", "symptom-event": "symptomEvents", treatment: "treatments" };
+const recordStores = { current: "observations", daily: "dailyLogs", "symptom-event": "symptomEvents", treatment: "treatments" };
 const draft = z.discriminatedUnion("type", [
+  z.object({ type: z.literal("current"), id, date: editableDay, time: editableTime, label, initialAt: instant.optional(),
+    ongoingId: text.optional(), changes: answers, definitions: snapshots, original: observation.nullish() }),
   z.object({ type: z.literal("daily"), id, date: editableDay, changes: answers,
-    definitions: snapshots.optional(), original: daily.nullish(), time: text.optional() }),
+    reflection: z.boolean().optional(), definitions: snapshots.optional(), original: daily.nullish(), time: text.optional() }),
   z.object({ ...eventDraft, type: z.literal("symptom-event"), original: symptom.nullish() }),
   z.object({ ...eventDraft, type: z.literal("treatment"), original: treatment.nullish() }),
 ]);
@@ -65,11 +81,11 @@ const schemas = {
   dailyLogs: daily, symptomEvents: symptom, treatments: treatment, dailyQuestions: question,
   preferences: z.object({ id: z.literal("settings"), brief: z.boolean(), favourites: list,
     reminderDays: z.int().min(1).max(365).optional() }),
-  drafts: draft,
+  observations: observation, drafts: draft,
 };
 export const stores = Object.keys(schemas);
 const backup = z.strictObject({
-  format: z.literal("trace"), version: z.literal(1), schemaVersion: z.literal(4),
+  format: z.literal("trace"), version: z.literal(2), schemaVersion: z.literal(5),
   exportedAt: instant, counts: z.record(text, z.int().nonnegative()),
   data: z.strictObject(Object.fromEntries(stores.map(k => [k, z.array(schemas[k])]))),
 });
@@ -92,18 +108,25 @@ function validate(file) {
     }
   }
   const known = new Map(file.data.dailyQuestions.map(q => [q.id, q]));
-  for (const q of dailyQuestions) {
+  const standards = [...dailyQuestions, ...additions];
+  for (const q of standards) {
     const imported = known.get(q.id);
-    if (imported && (imported.type !== q.type || imported.scaleId !== q.scaleId)) {
+    if (imported && (imported.type !== q.type || imported.scaleId !== q.scaleId || (imported.scope ?? "daily") !== (q.scope ?? "daily"))) {
       throw new Error("Incompatible standard question.");
     }
   }
-  for (const row of [...file.data.dailyLogs, ...file.data.drafts.filter(d => d.type === "daily")]) {
+  for (const row of file.data.observations) {
+    if (!Object.keys(row.answers).every(key => row.snapshots[key]?.scope === "current")) {
+      throw new Error("Missing observation definition.");
+    }
+  }
+  for (const row of [...file.data.dailyLogs, ...file.data.observations, ...file.data.drafts.filter(d => ["daily","current"].includes(d.type))]) {
     for (const [key, value] of Object.entries(row.answers ?? row.changes)) {
       const q = row.snapshots?.[key] ?? row.definitions?.[key] ?? known.get(key);
       if (value == null || value === "") continue;
       if (q && (q.type === "scale") !== (typeof value === "number")) throw new Error("Invalid answer type.");
-      const standard = dailyQuestions.find(item => item.id === key);
+      if (row.type === "current" && q?.scope !== "current") throw new Error("Invalid current question.");
+      const standard = standards.find(item => item.id === key);
       if (standard && (standard.type !== q?.type || standard.scaleId !== q?.scaleId)) {
         throw new Error("Incompatible answer definition.");
       }
@@ -113,7 +136,7 @@ function validate(file) {
 
 export async function createBackup(database = db) {
   return database.transaction("r", database.tables, async () => {
-    const file = { format: "trace", version: 1, schemaVersion: database.verno,
+    const file = { format: "trace", version: 2, schemaVersion: database.verno,
       exportedAt: new Date().toISOString(), counts: {}, data: {} };
     for (const k of stores) {
       file.data[k] = await database.table(k).toArray();
@@ -133,6 +156,13 @@ export function parseBackup(json) {
     if (["__proto__", "constructor", "prototype"].includes(key)) throw new Error("Invalid field.");
     return value;
   });
+  if (file?.version === 1 && file.schemaVersion === 4 && file.data && file.counts &&
+      !("observations" in file.data) && !("observations" in file.counts)) {
+    file.data.observations = [];
+    file.counts.observations = 0;
+    file.version = 2;
+    file.schemaVersion = 5;
+  }
   validate(file);
   return file;
 }
@@ -166,6 +196,8 @@ export async function restore(file, approved = null, database = db) {
       for (const row of file.data[k]) {
         const current = local[k].get(row.id);
         if (current && canonical(current) === canonical(row)) group.identical.push(row.id);
+        else if (k === "observations" && row.eventId && plan.symptomEvents.conflicts.includes(row.eventId)) group.conflicts.push(row.id);
+        else if (k === "drafts" && row.type === "current" && plan.observations.conflicts.includes(row.original?.id)) group.conflicts.push(row.id);
         else if (k === "drafts" && draftConflict(row, local, file.data, plan, dates)) group.conflicts.push(row.id);
         else if (current && pristine && k === "dailyQuestions") group.replaceDefaults.push(row.id);
         else if (current || (k === "dailyLogs" && dates.has(row.date))) group.conflicts.push(row.id);
@@ -186,14 +218,16 @@ export async function restore(file, approved = null, database = db) {
 
 export function recordsCsv(entries) {
   const rows = [["Local date", "Type", "Name", "Started", "Severity", "Answers", "Locations",
-    "Context", "Relief", "Descriptors", "Ongoing", "Ended", "Status", "Dose", "Notes", "Legacy"]];
+    "Context", "Relief", "Descriptors", "Ongoing", "Ended", "Status", "Dose", "Notes", "Legacy", "Observed", "Time label", "Duration type", "Minutes", "Approximate start", "Event ID", "Updates"]];
   for (const r of entries) {
     const answers = Object.entries(r.answers ?? {}).map(([k,v]) =>
       (r.snapshots?.[k]?.label ?? k) + " = " + (v ?? "")).join(" | ");
     const pairs = obj => Object.entries(obj ?? {}).map(([k,v]) => k + " (" + v + ")").join(", ");
-    rows.push([entryDay(r), r.type, r.name ?? r.symptomName, r.startedAt, r.severity, answers,
+    rows.push([entryDay(r), r.type === "daily" ? (r.reflection ? "reflection" : "earlier daily") : r.type, r.name ?? r.symptomName, r.startedAt, r.severity, answers,
       [r.location, pairs(r.sites)].filter(Boolean).join(", "), r.context?.join(", "), pairs(r.relief),
-      r.descriptors?.join(", "), r.ongoing, r.endedAt, r.action, r.dose, r.comments, r.legacy]);
+      r.descriptors?.join(", "), r.ongoing, r.endedAt, r.action, r.dose, r.comments, r.legacy,
+      r.observedAt, r.label, r.type === "symptom-event" ? duration(r).kind : "", duration(r).minutes,
+      r.approxStart, r.type === "symptom-event" ? r.id : r.eventId, r.updates && JSON.stringify(r.updates)]);
   }
   return rows.map(row => row.map(value => {
     const s = String(value ?? "");

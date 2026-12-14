@@ -54,3 +54,19 @@ export function dailyChanges(record, visible, changes) {
   }
   return { answers, snapshots };
 }
+
+export function duration(event) {
+  if (event.ongoing) return { kind: "ongoing" };
+  const minutes = event.startedAt && event.endedAt
+    ? (Date.parse(event.endedAt) - Date.parse(event.startedAt)) / 60000 : event.minutes;
+  if (minutes == null) return { kind: "unknown" };
+  return { minutes, kind: (event.endedAt ? event.approxStart : event.approxDuration) ? "approximate" : "known" };
+}
+
+export function symptomKey(name) {
+  return name.trim().toLowerCase();
+}
+
+export function symptomGuide(key) {
+  return Object.hasOwn(scaleGuides, key) ? scaleGuides[key] : undefined;
+}

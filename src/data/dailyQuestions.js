@@ -56,3 +56,21 @@ export const dailyQuestions = [
     isActive: true,
   },
 ];
+
+export const observationLabels = ["On waking", "Morning", "Afternoon", "Evening", "Other"];
+
+// Overlay defaults at read time. Only explicit configuration changes need storage.
+export const additions = [
+  ...["pain", "fatigue", "stiffness"].map(symptomId => ({
+    id: "now-" + symptomId, symptomId, scaleId: symptomId, type: "scale",
+    label: "How severe is your " + symptomId + " right now?", importance: "essential",
+  })),
+  { id: "now-sleep", type: "scale", scaleId: "sleep", label: "How did you sleep before this check-in?" },
+  { id: "now-other", type: "text", label: "Any other symptoms right now?" },
+  { id: "now-notes", type: "text", label: "Notes" },
+].map(q => ({ scope: "current", importance: "useful", isActive: true, ...q })).concat([
+  { id: "day-stiffness", symptomId: "stiffness", scaleId: "stiffness", type: "scale",
+    label: "How severe was your stiffness overall today?", importance: "essential", isActive: false },
+  { id: "day-wellbeing", type: "choice", label: "How was your general wellbeing today?",
+    options: ["Very poor", "Poor", "Fair", "Good", "Very good"], importance: "useful", isActive: false },
+]);

@@ -66,18 +66,25 @@ export default function InsightsPage({ entries, now }) {
       <p>{from} – {to}</p>
       <button className="primary" onClick={() => setReport(true)}>Prepare appointment report</button>
       <article className="card">
-        <h2>Daily check-ins</h2>
+        <h2>Current check-ins · {stats.current.length}</h2>
+        <p>Average pain {scoreText(stats.nowPain)}<br/>Fatigue {scoreText(stats.nowFatigue)}<br/>Stiffness {scoreText(stats.nowStiffness)}</p>
+      </article>
+      <article className="card">
+        <h2>Whole day · reflections and earlier logs</h2>
+        <p>Stiffness severity {scoreText(stats.dayStiffness)}</p>
         <p>Days recorded · {stats.logs.length} of {stats.days}</p>
         <p>{stats.complete} with all four standard essentials answered</p>
         <small>{exclusions(stats)}</small>
       </article>
-      <Trend label="Pain" series={stats.pain} stats={stats}/>
-      <Trend label="Fatigue" series={stats.fatigue} stats={stats}/>
-      <Frequency label="Morning stiffness" items={stats.stiffness}/>
+      <Trend label="Whole-day pain" series={stats.pain} stats={stats}/>
+      <Trend label="Whole-day fatigue" series={stats.fatigue} stats={stats}/>
+      <Frequency label="Morning stiffness duration and status" items={stats.stiffness}/>
       <Frequency label="Impact on normal activities" items={stats.impact}/>
       <Frequency label="Symptoms" items={stats.names}/>
       <Frequency label="Location mentions" items={stats.locations}/>
-      <article className="card"><h3>Ongoing symptoms started in period · {stats.ongoing.length}</h3>
+      <article className="card"><h3>Overlapping from earlier dates · {stats.overlaps.length}</h3>
+        {stats.overlaps.map(e => <p key={e.id}>{entryDay(e)} · {e.symptomName}</p>)}
+        <h3>Still ongoing today among these episodes · {stats.ongoing.length}</h3>
         {stats.ongoing.map(e => <p key={e.id}>{entryDay(e)} · {e.symptomName}</p>)}
       </article>
       <article className="card"><h3>Treatment events · {stats.treatments.length}</h3>

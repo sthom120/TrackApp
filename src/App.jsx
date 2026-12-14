@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { Activity, ChevronLeft } from "lucide-react";
 import Updates from "./components/Updates";
@@ -16,6 +16,18 @@ import QuickSymptomLogForm from "./components/QuickSymptomLogForm";
 const pages = { Today: TodayPage, History: TimelinePage, Insights: InsightsPage, More: MorePage };
 
 export default function App() {
+  const pending = useRef(0);
+  const [savingDraft, setSavingDraft] = useState(false);
+  useEffect(() => {
+    function guard(event) {
+      if (pending.current) {
+        event.preventDefault();
+        event.returnValue = true;
+      }
+    }
+    window.addEventListener("beforeunload", guard);
+    return () => window.removeEventListener("beforeunload", guard);
+  }, []);
   const [page, setPage] = useState("Today");
   const [data, setData] = useState(null);
   const [drafts, setDrafts] = useState([]);
@@ -59,11 +71,11 @@ export default function App() {
     document.documentElement.scrollTop = 0;
   }
 
-  function open(type, original, symptomName, draft) {
+  function open(type, original, symptomName, draft, details = false) {
     const existing = draft ?? drafts.find(d => d.type === type && (original
       ? d.original?.id === original.id
       : type === "daily" && !d.original && d.date === localDate()));
-    const session = existing ?? { id: newId(), type, original, symptomName };
+    const session = existing ?? { id: newId(), type, original, symptomName, details };
     if (!existing && symptomName) {
       const start = new Date();
       db.drafts.put({ ...session, date: localDate(start), time: localTime(start) })
@@ -84,8 +96,13 @@ export default function App() {
   }
 
   function persist(values) {
-    db.drafts.put({ ...values, type: editor.type, id: editor.id }).catch(() =>
-      setError("Draft could not be stored. Keep this form open and retry saving."));
+    pending.current++;
+    setSavingDraft(true);
+    db.drafts.put({ ...values, type: editor.type, id: editor.id })
+      .catch(() => setError("Draft could not be stored. Keep this form open and retry saving."))
+      .finally(() => {
+        if (!--pending.current) setSavingDraft(false);
+      });
   }
 
   function prefer(values) {
@@ -94,9 +111,10 @@ export default function App() {
   }
 
   const Page = pages[page];
-  const Editor = editor?.type === "daily" ? DailyLogForm : QuickSymptomLogForm;
+  const Editor = ["daily", "current"].includes(editor?.type) ? DailyLogForm : QuickSymptomLogForm;
   return <div className="app-shell">
     <header><span className="brand"><Activity size={25} strokeWidth={2.6}/>Trace</span>
+      {editor && <small aria-live="polite">{savingDraft ? "Saving draft…" : drafts.some(d => d.id === editor.id) && !error ? "Draft saved" : ""}</small>}
       {editor && <button className="link" aria-label={"Back to " + page} onClick={() => navigate(page)}><ChevronLeft/>{page}</button>}
     </header>
     <main>

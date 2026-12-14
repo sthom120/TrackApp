@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { eventInstant, localDate, localTime } from "../data/records";
+import { symptomGuide, symptomKey, eventInstant, localDate, localTime } from "../data/records";
 import { saveSymptomEvent, saveTreatment } from "../data/traceDb";
 import { contexts, descriptors, locations, measures } from "../data/options";
 import { useWrite } from "../useWrite";
@@ -7,10 +7,13 @@ import ScaleQuestion from "./ScaleQuestion";
 import Tags from "./Tags";
 
 function initialFields(session, editing, now) {
-  const start = editing ? new Date(editing.startedAt) : now;
+  const start = editing?.startedAt ? new Date(editing.startedAt) : editing?.observedDate ? new Date(editing.observedDate + "T12:00") : now;
   const end = editing?.endedAt && new Date(editing.endedAt);
   return {
-    original: editing, date: localDate(start), time: localTime(start),
+    original: editing, startMode: editing && !editing.startedAt ? "unknown" : editing?.approxStart ? "approximate" : "known",
+    minutes: editing?.minutes ?? "", approxDuration: editing?.approxDuration ?? false,
+    updateScore: null, updateNote: "",
+    date: localDate(start), time: editing && !editing.startedAt ? "" : localTime(start),
     symptomName: editing?.symptomName ?? session?.symptomName ?? "",
     severity: editing?.severity ?? null, location: editing?.location ?? "",
     sites: editing?.sites ?? {}, descriptors: editing?.descriptors ?? [],
@@ -62,6 +65,7 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
   const write = useWrite();
   const treatment = session?.type === "treatment";
   const [draft, setDraft] = useState(() => initialFields(session, editing, now));
+  const guide = editing?.severityGuide ?? symptomGuide(editing?.symptomId ?? symptomKey(draft.symptomName));
   const names = [...new Set(entries.filter(e => e.type === "treatment").map(e => e.name))];
 
   function change(key, value) {
@@ -81,8 +85,8 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
     write.run(async () => {
       const { date, time, name, dose, action, symptomName, severity, sites, location,
         descriptors, relief, context, ongoing, endDate, endTime, comments } = draft;
-      const start = editing && new Date(editing.startedAt);
-      const startedAt = start && date === localDate(start) && time === localTime(start)
+      const start = editing?.startedAt && new Date(editing.startedAt);
+      const startedAt = !treatment && draft.startMode === "unknown" ? null : start && date === localDate(start) && time === localTime(start)
         ? editing.startedAt : eventInstant(date, time);
       let saved;
       if (treatment) {
@@ -94,8 +98,17 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
         const unchangedEnd = end && endDate === localDate(end) && endTime === localTime(end);
         const endedAt = ongoing || !endTime ? null :
           unchangedEnd ? editing.endedAt : eventInstant(endDate, endTime);
-        if (endedAt && new Date(endedAt) < new Date(startedAt)) throw new Error("End time must follow the start.");
+        if (endedAt && startedAt && new Date(endedAt) < new Date(startedAt)) throw new Error("End time must follow the start.");
+        if (startedAt && Date.parse(startedAt) > Date.now()) throw new Error("Start time is in the future.");
+        const updates = [...(editing?.updates ?? [])];
+        if (draft.updateScore != null || draft.updateNote.trim()) {
+          updates.push({ observedAt: new Date().toISOString(), severity: draft.updateScore, note: draft.updateNote });
+        }
+        const minutes = ongoing || endedAt || draft.minutes === "" ? null : Number(draft.minutes);
         saved = await saveSymptomEvent(editing, {
+          severityGuide: guide, symptomId: editing?.symptomId ?? symptomKey(symptomName), updates,
+          observedDate: startedAt ? null : date, approxStart: draft.startMode === "approximate",
+          minutes, approxDuration: minutes != null && draft.approxDuration,
           symptomName: symptomName.trim(), startedAt, severity, location, sites,
           descriptors, relief, context, ongoing, endedAt, comments,
         }, session?.id);
@@ -117,24 +130,42 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
           {["Taken", "Missed", "Started", "Stopped", "Changed"].map(a => <option key={a}>{a}</option>)}
         </select></label>
       </> : <label>What happened?<input required {...bind("symptomName")}/></label>}
+      {editing?.ongoing && !session?.details && <div className="card">
+        <ScaleQuestion question={{ label: "Severity now" }} value={draft.updateScore}
+          scaleGuide={guide}
+          onChange={(_, v) => change("updateScore", v)}/>
+        <button type="button" className="link" onClick={() => change("updateScore", null)}>Clear update</button>
+        <label>Add observation<textarea rows="2" {...bind("updateNote")}/></label>
+        <small>Saved as a separate update at the time you save.</small>
+      </div>}
+      {!treatment && <label>Start time<select {...bind("startMode")}>
+        <option value="known">Known</option><option value="approximate">Approximate</option>
+        <option value="unknown">Unknown · record day only</option>
+      </select></label>}
       <div className="pair">
-        <label>Date<input type="date" required max={localDate(now)} {...bind("date")}/></label>
-        <label>Time started<input type="time" required {...bind("time")}/></label>
+        <label>{draft.startMode === "unknown" ? "Day observed" : "Date"}<input type="date" required max={localDate(now)} {...bind("date")}/></label>
+        {draft.startMode !== "unknown" && <label>Time started<input type="time" required {...bind("time")}/></label>}
       </div>
       {!treatment && <>
         <div className="card">
-          <ScaleQuestion question={{ label: "How intense was it?" }} value={draft.severity}
+          <ScaleQuestion question={{ label: editing?.ongoing ? "Original severity" : "How intense was it?" }}
+            scaleGuide={guide} value={draft.severity}
             onChange={(_, v) => change("severity", v)}/>
           {draft.severity != null && <button className="link" type="button" onClick={() => change("severity", null)}>Clear severity</button>}
         </div>
+        {editing?.ongoing && <small>Turn off Ongoing to enter when it ended or how long it lasted.</small>}
         <button type="button" aria-label="Ongoing" aria-pressed={draft.ongoing}
           onClick={() => change("ongoing", !draft.ongoing)}>Ongoing</button>
         {!draft.ongoing && <details className="card">
-          <summary>{draft.endTime ? "Ended " + draft.endDate + " at " + draft.endTime : "Add end time"}</summary>
+          <summary>{draft.endTime ? "Ended " + draft.endDate + " at " + draft.endTime : "End time or duration"}</summary>
           <div className="pair">
             <label>End date<input type="date" required={!!draft.endTime} {...bind("endDate")}/></label>
             <label>End time<input type="time" {...bind("endTime")}/></label>
           </div>
+          {!draft.endTime && <>
+            <label>Duration in minutes (leave blank if unknown)<input type="number" min="0" step="any" {...bind("minutes")}/></label>
+            <button type="button" aria-pressed={draft.approxDuration} onClick={() => change("approxDuration", !draft.approxDuration)}>Approximate duration</button>
+          </>}
         </details>}
         <Details fields={draft} change={change}/>
       </>}
