@@ -45,7 +45,7 @@ export function dailyChanges(record, visible, changes) {
     if (!Object.hasOwn(changes, q.id)) continue;
     const value = changes[q.id];
     if (answered(value)) {
-      answers[q.id] = value;
+      answers[q.id] = q.type === "duration" ? canonicalMinutes(value) : value;
       snapshots[q.id] = snapshot(q);
     } else {
       delete answers[q.id];
@@ -69,4 +69,18 @@ export function symptomKey(name) {
 
 export function symptomGuide(key) {
   return Object.hasOwn(scaleGuides, key) ? scaleGuides[key] : undefined;
+}
+
+// While typing, a draft can retain both boxes, including incomplete input.
+export function canonicalMinutes(value) {
+  if (!String(value).includes(":")) return value;
+  const [hours,minutes,extra] = String(value).split(":");
+  if (extra != null || (!hours && !minutes)) return "Invalid duration";
+  if (!/^\d*$/.test(hours) || !/^(?:\d+(?:\.\d*)?)?$/.test(minutes) || Number(minutes) >= 60) return "Invalid duration";
+  return String(Number(hours)*60 + Number(minutes));
+}
+
+export function formatMinutes(minutes) {
+  const rounded = Math.round(minutes*100)/100;
+  return (rounded >= 60 ? Math.floor(rounded/60)+" h " : "") + Number((rounded%60).toFixed(2))+" min";
 }

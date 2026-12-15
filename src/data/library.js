@@ -121,11 +121,19 @@ export function applySuggestions(prefs, stored, profile, selection) {
 
 export function semanticKey(q) {
   const guide = snapshot(q).guide;
-  return JSON.stringify([q.label,q.scope ?? "daily",q.symptomId,q.type,q.unit,q.options,q.scaleId,
+  return JSON.stringify([q.meaningLabel ?? q.label,q.scope ?? "daily",q.symptomId,q.type,q.unit,q.options,q.scaleId,
     guide && [guide.minLabel,guide.maxLabel,guide.descriptors.map(d => [d.value,d.label])]]);
 }
 
-export function revise(previous,next) {
+export function revise(previous,next,cosmetic=false) {
+  if (previous) {
+    const original = previous.meaningLabel ?? previous.label;
+    const candidate = {...next,meaningLabel:original};
+    if ((cosmetic || previous.label === next.label) && semanticKey(previous) === semanticKey(candidate)) {
+      return [candidate];
+    }
+    next = {...next,meaningLabel:next.label};
+  }
   if (!previous || semanticKey(previous) === semanticKey(next)) return [next];
   return [{...previous,archived:true,isActive:false},
     {...next,id:newId(),replaces:previous.id,archived:false}];

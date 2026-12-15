@@ -1,6 +1,7 @@
+import DurationInput from "./DurationInput";
 import Measurement from "./Measurement";
 import { validateValue } from "../data/library";
-import { dailyChanges } from "../data/records";
+import { canonicalMinutes, dailyChanges } from "../data/records";
 import { useState } from "react";
 import { symptomGuide, symptomKey, eventInstant, localDate, localTime } from "../data/records";
 import { saveSymptomEvent, saveTreatment } from "../data/traceDb";
@@ -20,14 +21,14 @@ function initialFields(session, editing, now) {
     changes: {}, details:session?.details ?? false, original: editing, startMode: editing && !editing.startedAt ? "unknown" : editing?.approxStart ? "approximate" : "known",
     minutes: editing?.minutes ?? "", approxDuration: editing?.approxDuration ?? false,
     updateScore: null, updateNote: "",
-    date: localDate(start), time: editing && !editing.startedAt ? "" : localTime(start),
+    date: editing?.markerDate ?? localDate(start), time: editing && !editing.startedAt ? "" : localTime(start),
     symptomName: editing?.symptomName ?? session?.symptomName ?? "",
     severity: editing?.severity ?? null, location: editing?.location ?? "",
     sites: editing?.sites ?? {}, descriptors: editing?.descriptors ?? [],
     context: editing?.context ?? [], relief: editing?.relief ?? {},
     ongoing: editing?.ongoing ?? false, endDate: end ? localDate(end) : localDate(start),
     endTime: end ? localTime(end) : "", comments: editing?.comments ?? "",
-    name: editing?.name ?? "", dose: editing?.dose ?? "", action: editing?.action ?? "Taken",
+    name: editing?.name ?? "", dose: editing?.dose ?? "", action: editing?.action ?? session?.action ?? "Taken",
     ...(session?.date !== undefined ? session : {}),
   };
 }
@@ -73,8 +74,9 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
   const treatment = session?.type === "treatment";
   const [draft, setDraft] = useState(() => initialFields(session, editing, now));
   const updating = editing?.ongoing && !draft.details;
+  const marker = treatment && draft.action === "Marker";
   const guide = draft.eventGuide ?? symptomGuide(draft.symptomId ?? symptomKey(draft.symptomName));
-  const names = [...new Set(entries.filter(e => e.type === "treatment").map(e => e.name))];
+  const names = [...new Set(entries.filter(e => e.type === "treatment" && (e.action === "Marker") === marker).map(e => e.name))];
 
   function change(key, value) {
     write.reset();
@@ -94,12 +96,12 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
       const { date, time, name, dose, action, symptomName, severity, sites, location,
         descriptors, relief, context, ongoing, endDate, endTime, comments } = draft;
       const start = editing?.startedAt && new Date(editing.startedAt);
-      const startedAt = !treatment && draft.startMode === "unknown" ? null : start && date === localDate(start) && time === localTime(start)
+      const startedAt = marker || (!treatment && draft.startMode === "unknown") ? null : start && date === localDate(start) && time === localTime(start)
         ? editing.startedAt : eventInstant(date, time);
       let saved;
       if (treatment) {
         if (!name.trim()) throw new Error("Enter a treatment name.");
-        saved = await saveTreatment(editing, { name: name.trim(), dose, action, startedAt, comments }, session.id);
+        saved = await saveTreatment(editing, { name: name.trim(), dose:marker ? "" : dose, action, startedAt, comments, ...(marker && {markerDate:date}) }, session.id);
       } else {
         if (!symptomName.trim()) throw new Error("Enter a symptom or event name.");
         const end = editing?.endedAt && new Date(editing.endedAt);
@@ -109,11 +111,12 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
         if (endedAt && startedAt && new Date(endedAt) < new Date(startedAt)) throw new Error("End time must follow the start.");
         if (startedAt && Date.parse(startedAt) > Date.now()) throw new Error("Start time is in the future.");
         const updates = [...(editing?.updates ?? [])];
-        const minutes = ongoing || endedAt || draft.minutes === "" ? null : Number(draft.minutes);
+        const minutes = ongoing || endedAt || draft.minutes === "" ? null : Number(canonicalMinutes(draft.minutes));
         const extra = dailyChanges(updating ? null : editing,draft.eventQuestions,draft.changes);
         for (const q of draft.eventQuestions) validateValue(q,extra.answers[q.id]);
         if (updating && (draft.updateScore != null || draft.updateNote.trim() || Object.keys(extra.answers).length)) {
-          updates.push({ observedAt: new Date().toISOString(), severity: draft.updateScore, note: draft.updateNote, ...extra });
+          const instant = new Date();
+          updates.push({ observedAt: instant.toISOString(),localDay:localDate(instant),offsetMinutes:instant.getTimezoneOffset(), severity: draft.updateScore, note: draft.updateNote, ...extra });
         }
         saved = await saveSymptomEvent(editing, {
           ...(updating ? {} : extra), eventQuestions:draft.eventQuestions, hideSeverity:draft.hideSeverity,
@@ -130,16 +133,17 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
   }
 
   return <form onSubmit={submit}>
-    <h1>{editing ? "Edit " : "Log "}{treatment ? "treatment" : "symptom event"}</h1>
+    <h1>{editing ? "Edit " : "Log "}{marker ? "timeline marker" : treatment ? "treatment" : "symptom event"}</h1>
     <fieldset className="stack" disabled={write.busy}>
       {treatment ? <>
-        <label>Treatment name<input required {...bind("name")}/></label>
+        <label>{marker ? "Marker name" : "Treatment name"}<input required {...bind("name")}/></label>
         {!!names.length && <div className="chips">{names.map(name =>
           <button key={name} type="button" onClick={() => change("name", name)}>{name}</button>)}</div>}
-        <label>Dose (optional)<input {...bind("dose")}/></label>
+        {!marker && <><label>Dose (optional)<input {...bind("dose")}/></label>
         <label>Status<select {...bind("action")}>
           {["Taken", "Missed", "Started", "Stopped", "Changed"].map(a => <option key={a}>{a}</option>)}
         </select></label>
+        </>}
       </> : <label>What happened?<input required {...bind("symptomName")}/></label>}
       {updating && <div className="card">
         {!draft.hideSeverity && <><ScaleQuestion question={{ label: "Severity now" }} value={draft.updateScore}
@@ -155,7 +159,7 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
       </select></label>}
       <div className="pair">
         <label>{draft.startMode === "unknown" ? "Day observed" : "Date"}<input type="date" required max={localDate(now)} {...bind("date")}/></label>
-        {draft.startMode !== "unknown" && <label>Time started<input type="time" required {...bind("time")}/></label>}
+        {!marker && draft.startMode !== "unknown" && <label>Time started<input type="time" required {...bind("time")}/></label>}
       </div>
       {!treatment && <>
         {!draft.hideSeverity && <div className="card">
@@ -181,7 +185,7 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
             <label>End time<input type="time" {...bind("endTime")}/></label>
           </div>
           {!draft.endTime && <>
-            <label>Duration in minutes (leave blank if unknown)<input type="number" min="0" step="any" {...bind("minutes")}/></label>
+            <DurationInput label="Duration" value={draft.minutes} onChange={v => change("minutes",v)}/>
             <button type="button" aria-pressed={draft.approxDuration} onClick={() => change("approxDuration", !draft.approxDuration)}>Approximate duration</button>
           </>}
         </details>}
@@ -191,7 +195,7 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
       <div className="save">
         {write.status && <p role="status">{write.status}</p>}
         {write.error && <p role="alert">{write.error} Your changes are still here.</p>}
-        <button className="primary" type="submit">{editing ? "Update" : "Save"} {treatment ? "treatment" : "symptom event"}</button>
+        <button className="primary" type="submit">{editing ? "Update" : "Save"} {marker ? "marker" : treatment ? "treatment" : "symptom event"}</button>
       </div>
     </fieldset>
   </form>;

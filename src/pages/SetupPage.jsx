@@ -24,7 +24,7 @@ export default function SetupPage({ questions }) {
       if (type === "scale" && !question.scaleId) {
         question.guide = { name: "Scale", minLabel: data.get("min"), maxLabel: data.get("max"), descriptors: [] };
       }
-      await db.dailyQuestions.bulkPut(revise(editing.id ? editing : null,question));
+      await db.dailyQuestions.bulkPut(revise(editing.id ? editing : null,question,data.has("cosmetic")));
       setEditing(null);
     });
   }
@@ -37,6 +37,7 @@ export default function SetupPage({ questions }) {
       <fieldset className="stack" disabled={write.busy}>
         {!editing.id && <label>Use in<select name="scope"><option value="daily">Daily reflection</option><option value="current">Current check-in</option></select></label>}
         <label>Question label<input required name="label" defaultValue={editing.label}/></label>
+        {editing.id && <label className="row"><input type="checkbox" name="cosmetic"/>Spelling or formatting only · keep the same meaning</label>}
         <label>Type<select value={type} disabled={!!editing.id} onChange={e => setType(e.target.value)}>
           <option value="text">Text</option><option value="scale">Scale (0–10)</option><option value="choice">Choice</option>
         </select></label>

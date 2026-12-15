@@ -101,3 +101,23 @@ it.each(["\t+1", "\u200B=1", "＠test", "  -3", "\r\n=1"])("neutralises spreadsh
   const csv = recordsCsv([{ type: "daily", date: "2026-01-01", comments }]);
   expect(csv).toContain("\"'" + comments + "\"");
 });
+
+it("restores date-only markers and question drafts once and rejects inconsistent metadata", async () => {
+  await source.drafts.add({id:"appointment-questions",type:"appointment",text:"My question"});
+  await source.treatments.add({id:"mark",type:"treatment",action:"Marker",name:"Holiday",markerDate:"2025-03-01",startedAt:null});
+  const data = parseBackup(JSON.stringify(await createBackup(source)));
+  await restore(data,await restore(data,null,target),target);
+  expect((await target.drafts.get("appointment-questions")).text).toBe("My question");
+  expect((await restore(data,null,target)).treatments.add).toEqual([]);
+  const rejects = () => expect(() => parseBackup(JSON.stringify(data))).toThrow();
+  const marker = data.data.treatments.find(t => t.id === "mark");
+  marker.startedAt = "2025-03-01T08:00Z";
+  rejects();
+  marker.startedAt = null;
+  const draft = data.data.drafts.find(d => d.type === "appointment");
+  draft.id = "wrong";
+  rejects();
+  draft.id = "appointment-questions";
+  Object.assign(data.data.symptomEvents[0],{offsetMinutes:0,localDay:"2000-01-01"});
+  rejects();
+});

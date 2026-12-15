@@ -98,3 +98,29 @@ details.card { padding-block: 6px; }
 .library input[type=search] { appearance: none; }
 .answer-state summary { color: var(--muted); font-size: .9rem; }
 .question .chips { padding-top: 6px; }
+
+.analysis-page > label { margin-bottom: 12px; }
+.date-range { color: var(--muted); font-size: .93rem; margin-bottom: 14px; }
+.coverage { padding: 16px; }
+.reading { justify-content: stretch; width: 100%; display: grid; justify-items: start; text-align: left; gap: 3px; color: inherit; }
+.reading small { font-weight: 400; }
+.reading span { color: var(--teal); }
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 12px 0; }
+.metrics div { background: #eef6f4; padding: 10px; border-radius: 10px; }
+.metrics strong { font-size: 1.15rem; }
+.plot { margin: 12px 0; }
+.plot svg, .bar meter { display: block; width: 100%; }
+.plot svg { background: #f6faf9; }
+.bar { margin: 10px 0; }
+.bar meter { height: 14px; accent-color: var(--teal); }
+.point { border-top: 1px solid var(--line); padding: 8px 0; white-space: pre-wrap; }
+.analysis-page .segmented { margin: 12px 0; }
+.report-controls label.row { min-height: 48px; }
+@media print {
+  @page { size: A4; }
+  .report .result, .plot, .metrics, .bar { break-inside: avoid; }
+  .report .plot { width: 75%; }
+  .report .metrics { grid-template-columns: repeat(4,1fr); }
+  .report small { color: #263332; }
+  .report .result { border-top: 1px solid #bbb; padding-top: 8px; }
+}

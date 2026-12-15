@@ -108,6 +108,24 @@ function write(table, previous, fields, type, draftId, remainder) {
       updatedAt: now,
       revision: (original?.revision ?? 0) + 1,
     };
+    const instant = record.observedAt ?? record.startedAt;
+    if (instant && instant !== (original?.observedAt ?? original?.startedAt)) {
+      record.localDay = localDate(new Date(instant));
+      record.offsetMinutes = new Date(instant).getTimezoneOffset();
+    }
+    if (!instant) {
+      delete record.localDay;
+      delete record.offsetMinutes;
+    }
+    if (record.endedAt) {
+      if (record.endedAt !== original?.endedAt) record.endDay = localDate(new Date(record.endedAt));
+    } else if (!record.startedAt || record.minutes == null || record.approxDuration || record.approxStart) {
+      delete record.endDay;
+    } else if (record.minutes !== original?.minutes || record.startedAt !== original?.startedAt) {
+      const end = new Date(Date.parse(record.startedAt)+record.minutes*60000);
+      if (!Number.isFinite(end.getTime())) throw new Error("Check the duration.");
+      record.endDay = localDate(end);
+    }
     if (type === "symptom-event" && original?.updates?.some((u,i) =>
       JSON.stringify(u) !== JSON.stringify(record.updates?.[i]))) {
       throw new Error("An earlier update cannot be replaced.");
@@ -206,8 +224,9 @@ export function deleteRecord(record) {
 
 export function entryDay(entry) {
   if (entry.type === "daily") return entry.date;
+  if (entry.action === "Marker") return entry.markerDate;
   if (entry.type === "symptom-event" && !entry.startedAt) return entry.observedDate;
-  return localDate(new Date(entry.type === "current" ? entry.observedAt : entry.startedAt));
+  return entry.localDay ?? localDate(new Date(entry.type === "current" ? entry.observedAt : entry.startedAt));
 }
 
 export function readRecords() {

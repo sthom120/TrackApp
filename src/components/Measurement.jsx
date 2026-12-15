@@ -1,3 +1,4 @@
+import DurationInput from "./DurationInput";
 import ScaleQuestion from "./ScaleQuestion";
 import TextQuestion from "./TextQuestion";
 import ChoiceQuestion from "./ChoiceQuestion";
@@ -15,7 +16,8 @@ export default function Measurement({question:q,value,onChange}) {
   return <>
     {q.type === "scale" && <ScaleQuestion question={q} value={value} scaleGuide={q.guide} onChange={onChange}/>}
     {q.type === "text" && <TextQuestion question={q} value={value ?? ""} onChange={onChange}/>}
-    {numeric.includes(q.type) && <label><span className="question-label">{q.label} {q.unit || (q.type === "rating" ? "(0–10)" : "")}</span>
+    {q.type === "duration" && <DurationInput label={q.label} value={v} onChange={update}/>}
+    {numeric.includes(q.type) && q.type !== "duration" && <label><span className="question-label">{q.label} {q.unit || (q.type === "rating" ? "(0–10)" : "")}</span>
       <input inputMode={q.type === "count" ? "numeric" : "decimal"} value={v ?? ""}
         onChange={e => update(e.target.value)}/>
     </label>}

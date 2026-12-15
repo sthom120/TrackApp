@@ -119,8 +119,8 @@ try {
     await page.getByText("Data and privacy", { exact: true }).tap();
     await check("privacy");
     await tap("Insights");
+    await page.getByText("Average 0.0/10 · n = 1",{exact:true}).waitFor();
     await check("insights");
-    await page.getByText("0.0/10 · n = 1").waitFor();
     await tap("Prepare appointment report");
     await check("report");
     await page.getByLabel("Questions or concerns").fill("Example question");

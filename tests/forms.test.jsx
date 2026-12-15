@@ -361,3 +361,20 @@ it("shows yesterday’s ongoing event and appends severity and notes without rep
     severity:6, ongoing:true, updates:[earlier,{severity:0,note:"Second"}],
   });
 });
+
+it("saves split hours and minutes and exports after removing the exact onset", async () => {
+  const { createBackup, parseBackup } = await import("../src/data/backup");
+  render(<QuickSymptomLogForm now={new Date("2025-01-02T04:00Z")}/>);
+  change(screen.getByLabelText(/What happened/),"Example");
+  change(screen.getByLabelText("Hours"),"2");
+  change(screen.getByLabelText("Minutes"),"05");
+  click("Save symptom event");
+  await screen.findByText("Symptom event saved.");
+  const [event] = await storage.db.symptomEvents.toArray();
+  expect(event.minutes).toBe(125);
+  expect(event.offsetMinutes).toBeDefined();
+  await storage.saveSymptomEvent(event,{startedAt:null,observedDate:"2025-01-02"});
+  await storage.db.dailyQuestions.bulkPut(dailyQuestions);
+  const file = parseBackup(JSON.stringify(await createBackup()));
+  expect(file.data.symptomEvents[0].offsetMinutes).toBeUndefined();
+});

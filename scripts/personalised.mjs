@@ -111,7 +111,7 @@ try {
     const [file] = await Promise.all([page.waitForEvent("download"),tap("Export full JSON backup")]);
     const buffer = await readFile(await file.path());
     const source = JSON.parse(buffer);
-    assert.equal(source.version,3);
+    assert.equal(source.version,4);
     assert.equal(source.data.preferences[0].profiles.length,2);
     const fresh = await browser.newPage();
     fresh.setDefaultTimeout(6000);

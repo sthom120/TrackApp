@@ -5,8 +5,9 @@ import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 
 import process from "node:process";
-const phase1 = process.argv.includes("--phase1");
-let root = phase1 ? "node_modules/trace-phase1.local" : "node_modules/trace-v1.local";
+const phase2 = process.argv.includes("--phase2");
+const phase1 = phase2 || process.argv.includes("--phase1");
+let root = phase2 ? "node_modules/trace-phase2.local" : phase1 ? "node_modules/trace-phase1.local" : "node_modules/trace-v1.local";
 const types = { html: "text/html", js: "application/javascript", css: "text/css",
   png: "image/png", webmanifest: "application/manifest+json" };
 const server = createServer((req,res) => {
@@ -54,7 +55,7 @@ try {
   await click("Fatigue");
   await page.getByLabel("Notes (optional)").fill("Synthetic draft");
   const before = await exportFile();
-  assert.equal(before.version,phase1 ? 2 : 1);
+  assert.equal(before.version,phase2 ? 3 : phase1 ? 2 : 1);
   for (const key of Object.keys(before.data)) assert.ok(before.counts[key] > 0);
   await click("Today");
   root = "dist";
@@ -109,7 +110,7 @@ try {
   await target.getByText(/Import complete/).waitFor();
   const [download] = await Promise.all([target.waitForEvent("download"),target.getByText("Export full JSON backup").click()]);
   assert.deepEqual(JSON.parse(readFileSync(await download.path(),"utf8")).data, complete.data);
-  console.log(phase1 ? "Phase 1" : "1.0", "upgrade and JSON import passed. All seven 1.1 stores round-tripped in fresh Chrome.");
+  console.log(phase2 ? "Phase 2" : phase1 ? "Phase 1" : "1.0", "upgrade and JSON import passed. All seven 1.1 stores round-tripped in fresh Chrome.");
 } finally {
   await browser?.close();
   server.close();

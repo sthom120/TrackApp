@@ -1,6 +1,6 @@
 import { Zap, BatteryLow, PersonStanding, Hand, Utensils, Orbit, Brain, Plus,
   Pill, ChevronRight, ArrowRight, ClipboardCheck, Clock3, Star, NotebookPen } from "lucide-react";
-import { localDate, localTime } from "../data/records";
+import { localDate, localTime, formatMinutes } from "../data/records";
 import { useWrite } from "../useWrite";
 import { entryDay, resolveSymptom } from "../data/traceDb";
 import { BackupReminder } from "../components/DataPrivacy";
@@ -24,7 +24,7 @@ export default function TodayPage({ library, questions, entries, preferences, no
       if (!q?.symptomId || q.type === "text" || value == null) return [];
       const name = q.symptomName ?? q.guide?.name ?? q.symptomId;
       const unit = q.unit && Number.isFinite(Number(value)) ? " " + q.unit : "";
-      return [name + " " + value + unit];
+      return [name + " " + (q.type === "duration" && Number.isFinite(Number(value)) ? formatMinutes(Number(value)) : value + unit)];
     }).slice(0,3).join(" · ");
   }
   const enabled = library.filter(s => s.state === "enabled" && s.quick).map(s => s.name);

@@ -1,4 +1,4 @@
-import { duration, answered } from "../data/records";
+import { formatMinutes,duration, answered } from "../data/records";
 
 export default function RecordDetails({ record }) {
   if (record.type === "daily" || record.type === "current" || record.type === "measurements") {
@@ -11,21 +11,21 @@ export default function RecordDetails({ record }) {
         const guide = q?.guide;
         const meaning = guide?.descriptors.find(d => d.value === Number(value));
         return <p key={id}>
-          <strong>{q?.label ?? id}</strong>{" "}{Array.isArray(value) ? value.filter(Boolean).join(", ") : String(value)}{q?.type === "scale" && typeof value === "number" && "/10"}
-          {q?.unit && Number.isFinite(Number(value)) && " " + q.unit}{q?.type === "rating" && " · rating out of 10"}
+          <strong>{q?.label ?? id}</strong>{" "}{q?.type === "duration" && Number.isFinite(Number(value)) ? formatMinutes(Number(value)) : Array.isArray(value) ? value.filter(Boolean).join(", ") : String(value)}{q?.type === "scale" && typeof value === "number" && "/10"}
+          {q?.unit && q.type !== "duration" && Number.isFinite(Number(value)) && " " + q.unit}{q?.type === "rating" && " · rating out of 10"}
           {guide && typeof value === "number" && <><br />{guide.name} · {meaning?.label} (0 = {guide.minLabel}, 10 = {guide.maxLabel})</>}
         </p>;
       })}
     </>;
   }
   if (record.type === "treatment") return <>
-    <p>{new Date(record.startedAt).toLocaleString()}</p>
+    <p>{record.markerDate ?? new Date(record.startedAt).toLocaleString()}</p>
     <p>{record.comments || "No observations"}</p>
   </>;
   const { kind, minutes } = duration(record);
   return <>
     {record.answers && <RecordDetails record={{...record,type:"measurements"}}/>}
-    <p>Duration · {kind} {minutes != null && Number(minutes.toFixed(2)) + " minutes"}</p>
+    <p>Duration · {kind} {minutes != null && formatMinutes(minutes)}</p>
     {record.updates?.map((u,i) => <div key={i}><p>Update · {new Date(u.observedAt).toLocaleString()} {u.severity != null && u.severity + "/10"} {u.note}</p>
       {u.answers && <RecordDetails record={{type:"measurements",answers:u.answers,snapshots:u.snapshots}}/>}
     </div>)}

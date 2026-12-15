@@ -31,12 +31,13 @@ export default function MeasurementEditor({question:q,item,save,back}) {
     const data = new FormData(e.currentTarget);
     write.run(async () => {
       const next = readMeasurement(data,item,q);
-      await save(revise(q,next));
+      await save(revise(q,next,data.has("cosmetic")));
     });
   }}>
     <h2>{q ? "Edit measurement" : "Add measurement"}</h2>
     {q && <small>Changes to wording, units, scale, type or placement start a new measurement. Earlier answers keep their meaning.</small>}
     <label>Question wording<input required name="label" defaultValue={q?.label}/></label>
+    {q && <label className="row"><input type="checkbox" name="cosmetic"/>Spelling or formatting only · keep the same meaning</label>}
     <label>Show in<select name="scope" defaultValue={q ? q.scope ?? "daily" : "current"}>
       {Object.entries(scopes).map(([key,text]) => <option key={key} value={key}>{text}</option>)}
     </select></label>
@@ -58,5 +59,8 @@ function readMeasurement(data,item,q) {
     order:Number(data.get("order")),isActive:data.has("active"),
     importance:data.has("brief") ? "essential" : "useful",
   };
-  return {...next,...measurementFields(data,item.name,q)};
+  const result = {...next,...measurementFields(data,item.name,q)};
+  if (q?.type === "scale" && !snapshot(q).guide && result.guide?.minLabel === "None" &&
+      result.guide.maxLabel === "Extreme" && !result.guide.descriptors.length) delete result.guide;
+  return result;
 }

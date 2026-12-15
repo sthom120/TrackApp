@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { liveQuery } from "dexie";
 import { Activity, ChevronLeft } from "lucide-react";
 import Updates from "./components/Updates";
@@ -9,7 +9,7 @@ import { localDate, localTime, newId } from "./data/records";
 import BottomNav from "./components/BottomNav";
 import TodayPage from "./pages/TodayPage";
 import TimelinePage from "./pages/TimelinePage";
-import InsightsPage from "./pages/InsightsPage";
+const InsightsPage = lazy(() => import("./pages/InsightsPage"));
 import MorePage from "./pages/MorePage";
 import DailyLogForm from "./components/DailyLogForm";
 import QuickSymptomLogForm from "./components/QuickSymptomLogForm";
@@ -73,6 +73,10 @@ export default function App() {
   }
 
   function open(type, original, symptomName, draft, details = false) {
+    if (type === "marker") {
+      type = "treatment";
+      draft = { id:newId(),type,action:"Marker" };
+    }
     const existing = draft ?? drafts.find(d => d.type === type && (original
       ? d.original?.id === original.id
       : type === "daily" && !d.original && d.date === localDate()));
@@ -129,8 +133,8 @@ export default function App() {
       {notice && <p role="status">{notice}</p>}
       {!data && !error && <p>Loading local records…</p>}
       {data && <div hidden={!!editor}>
-        <Page {...data} now={now} open={open} drafts={drafts} discard={discard}
-          navigate={navigate} prefer={prefer} />
+        <Suspense fallback={<p>Loading…</p>}><Page {...data} now={now} open={open} drafts={drafts.filter(d => d.type !== "appointment")} appointment={drafts.find(d => d.type === "appointment")} discard={discard}
+          navigate={navigate} prefer={prefer} /></Suspense>
       </div>}
       {editor && <Editor key={editor.id} {...data} now={now} session={editor}
         editing={editor.original} persist={persist} prefer={prefer}
