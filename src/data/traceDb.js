@@ -1,3 +1,4 @@
+import { eventConfig, libraryFor, semanticKey } from "./library";
 import Dexie from "dexie";
 import { additions, dailyQuestions } from "./dailyQuestions";
 import { answered, symptomKey, snapshot, localDate, newId } from "./records";
@@ -61,6 +62,27 @@ export async function seedDailyQuestionsIfNeeded() {
   });
 }
 
+export function saveConfiguration(previous, prefs, updates = []) {
+  return db.transaction("rw", db.dailyQuestions, db.preferences, async () => {
+    const actual = await db.preferences.get("settings");
+    if ((actual?.configRevision ?? 0) !== (previous.configRevision ?? 0)) {
+      throw new Error("Settings changed. Review and try again.");
+    }
+    for (const q of updates) {
+      const existing = await db.dailyQuestions.get(q.id);
+      if (existing?.configured && semanticKey(existing) !== semanticKey(q)) {
+        throw new Error("This measurement changed. Review its definition before saving.");
+      }
+    }
+    await db.dailyQuestions.bulkPut(updates.map(q => ({...q,configured:true})));
+    const latest = {...prefs};
+    for (const key of ["brief","reminderDays","dailyEnabled","currentEnabled","skippedSetup"]) {
+      if (actual && previous[key] === prefs[key] && actual[key] !== undefined) latest[key] = actual[key];
+    }
+    await db.preferences.put({...actual,...latest,configRevision:(previous.configRevision ?? 0) + 1});
+  });
+}
+
 export function updateDailyQuestion(question) {
   return db.dailyQuestions.put(question);
 }
@@ -86,6 +108,10 @@ function write(table, previous, fields, type, draftId, remainder) {
       updatedAt: now,
       revision: (original?.revision ?? 0) + 1,
     };
+    if (type === "symptom-event" && original?.updates?.some((u,i) =>
+      JSON.stringify(u) !== JSON.stringify(record.updates?.[i]))) {
+      throw new Error("An earlier update cannot be replaced.");
+    }
     if (type === "daily") {
       if (!Object.values(record.answers).some(answered)) throw new Error("Answer a question first.");
       // Serialize the check with the write. A unique index would lose old duplicates.
@@ -108,7 +134,7 @@ export function saveDailyLog(previous, fields, draftId, remainder) {
 }
 
 export function saveObservation(previous, fields, draftId, remainder, ongoingId) {
-  return db.transaction("rw", db.observations, db.symptomEvents, db.drafts, async () => {
+  return db.transaction("rw", db.observations, db.symptomEvents, db.drafts, db.dailyQuestions, db.preferences, async () => {
     const at = Date.parse(fields.observedAt);
     if (!Number.isFinite(at) || at > Date.now()) throw new Error("Choose a valid observation time up to now.");
     if (!Object.values(fields.answers).some(answered)) throw new Error("Answer at least one question.");
@@ -119,9 +145,13 @@ export function saveObservation(previous, fields, draftId, remainder, ongoingId)
       const matches = await db.symptomEvents.filter(e => e.ongoing &&
         (e.symptomId ?? symptomKey(e.symptomName)) === q.symptomId).toArray();
       if (matches.length > 1) throw new Error("Multiple ongoing episodes. Review them in History first.");
+      const prefs = await db.preferences.get("settings") ?? {favourites:[]};
+      const {library,questions} = libraryFor(prefs,await db.dailyQuestions.toArray());
+      const item = library.find(s => s.id === q.symptomId);
       const event = matches[0] ?? await saveSymptomEvent(null, {
-        symptomName: q.symptomId[0].toUpperCase() + q.symptomId.slice(1), symptomId: q.symptomId,
-        severityGuide: q.guide, observedDate: localDate(new Date(at)), ongoing: true, severity: null,
+        ...eventConfig(item,questions),
+        symptomName: q.symptomName ?? q.symptomId[0].toUpperCase() + q.symptomId.slice(1), symptomId: q.symptomId,
+        severityGuide: item?.guide ?? q.guide, observedDate: localDate(new Date(at)), ongoing: true, severity: null,
       });
       eventId = event.id;
     }
@@ -195,6 +225,6 @@ export function readRecords() {
       new Date(b.observedAt ?? b.startedAt ?? b.createdAt) - new Date(a.observedAt ?? a.startedAt ?? a.createdAt)
     );
     const preferences = await db.preferences.get("settings") ?? { id: "settings", brief: true, favourites: [] };
-    return { questions, entries, preferences };
+    return { ...libraryFor(preferences, questions), entries, preferences };
   });
 }

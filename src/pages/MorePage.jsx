@@ -1,14 +1,25 @@
 import { useState } from "react";
-import { symptoms, toggle } from "../data/options";
-import Tags from "../components/Tags";
+import LibraryPage from "./LibraryPage";
 import SetupPage from "./SetupPage";
 import DataPrivacy from "../components/DataPrivacy";
 
-export default function MorePage({ preferences, prefer, questions, entries }) {
-  const [custom, setCustom] = useState("");
-  const { favourites, brief } = preferences;
+export default function MorePage(props) {
+  const { preferences, prefer, questions, entries } = props;
+  const [view,setView] = useState(null);
+  const { brief } = preferences;
+  function show(next) {
+    setView(next);
+    document.documentElement.scrollTop = 0;
+  }
+  if (view) return <LibraryPage {...props} initial={view} close={() => show(null)}/>;
   return <>
     <h1>More</h1>
+    <div className="card stack">
+      <h2>Personalise Trace</h2>
+      <p>Choose the symptoms you want to track, then star your favourites. You can also start with a few suggestions.</p>
+      <button className="primary" onClick={() => show("library")}>Tracking library</button>
+      <button onClick={() => show("profiles")}>Starter profiles</button>
+    </div>
     <DataPrivacy entries={entries} preferences={preferences} prefer={prefer}/>
     <details className="card">
       <summary>Install Trace</summary>
@@ -17,24 +28,16 @@ export default function MorePage({ preferences, prefer, questions, entries }) {
     </details>
     <h2>Logging preferences</h2>
     <div className="card stack">
+      <label className="row"><input type="checkbox" checked={preferences.currentEnabled !== false}
+        onChange={e => prefer({currentEnabled:e.target.checked})}/>Current check-ins on Today</label>
+      <label className="row"><input type="checkbox" checked={preferences.dailyEnabled !== false}
+        onChange={e => prefer({dailyEnabled:e.target.checked})}/>Daily reflection on Today</label>
       <label>Preferred check-in mode
         <select value={brief ? "low" : "full"} onChange={e => prefer({ brief: e.target.value === "low" })}>
           <option value="low">Low energy</option><option value="full">Detailed</option>
         </select>
       </label>
-      <Tags label="Favourite symptoms" options={[...new Set([...symptoms, ...favourites])]}
-        selected={favourites} change={list => prefer({ favourites: list })}/>
-      <small>Favourites appear first on Today. Unselect a custom favourite to remove its shortcut.</small>
-      <form onSubmit={e => {
-        e.preventDefault();
-        const name = custom.trim();
-        if (name && !favourites.includes(name)) prefer({ favourites: toggle(favourites, name) });
-        setCustom("");
-      }}>
-        <label>Custom symptom<input value={custom} onChange={e => setCustom(e.target.value)}/></label>
-        <button>Add favourite</button>
-      </form>
     </div>
-    <SetupPage questions={questions}/>
+    <SetupPage questions={questions.filter(q => !q.symptomId)}/>
   </>;
 }

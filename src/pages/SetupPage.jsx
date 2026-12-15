@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { newId } from "../data/records";
-import { updateDailyQuestion } from "../data/traceDb";
+import { revise } from "../data/library";
+import { db, updateDailyQuestion } from "../data/traceDb";
 import { useWrite } from "../useWrite";
 
 export default function SetupPage({ questions }) {
@@ -23,7 +24,7 @@ export default function SetupPage({ questions }) {
       if (type === "scale" && !question.scaleId) {
         question.guide = { name: "Scale", minLabel: data.get("min"), maxLabel: data.get("max"), descriptors: [] };
       }
-      await updateDailyQuestion(question);
+      await db.dailyQuestions.bulkPut(revise(editing.id ? editing : null,question));
       setEditing(null);
     });
   }

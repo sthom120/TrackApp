@@ -1,4 +1,4 @@
-# Trace 1.1 · Phase 1 development
+# Trace 1.1 · Phase 2 development
 
 Trace is a mobile health journal for recording symptoms, daily functioning and treatments. It summarises patient-entered observations for appointments. It makes no diagnoses or recommendations.
 
@@ -10,7 +10,9 @@ Trace is a mobile health journal for recording symptoms, daily functioning and t
 - **Quick logging** saves a symptom in two taps. Optional fields include severity, multiple body locations and sides, descriptors, context, relief observations, notes and duration. Treatment events support reusable names, status, optional dose and observations.
 - **History** groups entries by local day. Filter by date, type or symptom, add past reflections, edit entries, resolve symptoms and confirm deletions.
 - **Insights** shows recorded observations over 7, 30 or 90 days or a custom period. Preview a report, choose sections and notes, and print or save a PDF. Appointment questions are temporary.
-- **More** manages favourites, questions, preferred mode, storage and backups.
+- **More → Tracking library** lets you search by symptom or category. Open a symptom to enable, pause, favourite or archive it. Use Edit symptom for shortcut order and low energy. Add measurements to the current check-in, reflection or event. Lower display numbers come first.
+- **Starter profiles** preview optional suggestions. Combine profiles or choose Build my own. Remove a profile to forget the shortcut. Pause individual measurements to hide their questions.
+- **More** also manages standalone questions, dashboard shortcuts, preferred mode, storage and backups.
 
 ## Privacy and recovery
 
@@ -20,9 +22,9 @@ Records and unfinished entries stay in this browser's IndexedDB database. Trace 
 
 The browser separates storage by origin and profile. Use one dedicated HTTPS hostname. Paths on the same host share an origin. An installed app can have different storage from a browser tab. See [installation, deployment and recovery](RELEASE.md).
 
-## Phase 1 compatibility
+## Personalisation and compatibility
 
-See [data changes and upgrade checks](PHASE1.md). This branch is for local testing with synthetic records. The production release checklist still describes 1.0.
+See the [Phase 2 architecture, coverage and upgrade guide](PHASE2.md) and [earlier migration notes](PHASE1.md). This branch is for local testing with synthetic records. The production release checklist still describes 1.0.
 
 ## Local development
 

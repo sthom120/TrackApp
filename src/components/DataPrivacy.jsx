@@ -53,7 +53,10 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
       try {
         const backup = parseBackup(await file.text());
         setPreview({ backup, plan: await restore(backup) });
-      } catch { throw new Error("Cannot preview this file. Choose a complete, supported Trace JSON backup."); }
+      } catch (error) {
+        if (error.message?.endsWith("Restore into a fresh profile.")) throw error;
+        throw new Error("Cannot preview this file. Choose a complete, supported Trace JSON backup.", {cause:error});
+      }
     }, "Preview ready. No changes made.", "Checking file…");
   }
 
@@ -100,6 +103,7 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
         onChange={e => { inspect(e.target.files[0]); e.target.value = ""; }}/></label>
       {preview && <div>
         <h3>Import preview</h3>
+        <p>Tracking settings · {preview.backup.data.preferences[0]?.library?.length ?? 0} personalised symptoms</p>
         <p>{new Date(preview.backup.exportedAt).toLocaleString()}</p>
         {stores.map((key,i) => {
           const p = preview.plan[key];

@@ -1,5 +1,6 @@
 import { z } from "zod";
-import { duration } from "./records";
+import { defaults, libraryFor, numeric, profiles, semanticKey, special, types, validateValue } from "./library";
+import { duration, symptomKey } from "./records";
 import { additions, observationLabels, dailyQuestions } from "./dailyQuestions";
 import { db, entryDay } from "./traceDb";
 
@@ -14,15 +15,19 @@ const guide = z.object({
   descriptors: z.array(z.object({ value: score, label: text })),
 });
 const definition = z.object({
-  scope: z.enum(["current","daily"]).optional(), symptomId: id.optional(),
-  id, label: text.min(1), type: z.enum(["choice", "text", "scale"]),
+  scope: z.enum(["current","daily","event"]).optional(), symptomId: text.min(1).optional(),
+  symptomName:text.optional(), unit:text.optional(), order:z.int().nonnegative().optional(),
+  archived:z.boolean().optional(), configured:z.boolean().optional(), replaces:id.optional(),
+  id, label: text.min(1), type: z.enum(Object.keys(types)),
   options: list.min(2).optional(), guide: guide.optional(),
   scaleId: z.enum(["pain", "fatigue", "sleep", "stiffness"]).optional(),
-}).refine(q => q.type !== "choice" || !!q.options);
+}).refine(q => !["choice","multiple"].includes(q.type) || !!q.options)
+  .refine(q => q.type !== "quantity" || !!q.unit?.trim())
+  .refine(q => q.type !== "duration" || q.unit === "min");
 const question = z.intersection(definition, z.object({
   isActive: z.boolean(), importance: z.enum(["essential", "useful", "detailed"]),
 }));
-const answers = z.record(id, z.union([text, score, z.null()]));
+const answers = z.record(id, z.union([text, score, list, z.null()]));
 const snapshots = z.record(id, definition).refine(map => Object.entries(map).every(([k,q]) => k === q.id));
 // Also constrain optional display fields shared by History and Today, even on
 // older records with extra metadata that must survive a round trip.
@@ -46,12 +51,16 @@ const attributes = {
   descriptors: list.optional(), ongoing: z.boolean().optional(), comments: text.optional(),
   relief: z.record(text, text).optional(), sites: z.record(text, text).optional(),
 };
+const eventQuestions = z.array(definition).refine(rows =>
+  rows.every(q => q.scope === "event") && new Set(rows.map(q => q.id)).size === rows.length);
 const symptom = z.object({
+  eventQuestions:eventQuestions.optional(), hideSeverity:z.boolean().optional(),
+  answers:answers.optional(), snapshots:snapshots.optional(),
   ...base, ...attributes, type: z.literal("symptom-event").optional(),
   severityGuide: guide.optional(), symptomName: text.min(1), symptomId: text.optional(), startedAt: instant.nullish(), endedAt: instant.nullish(),
   observedDate: day.nullish(), approxStart: z.boolean().optional(), approxDuration: z.boolean().optional(),
   minutes: z.number().nonnegative().nullish(),
-  updates: z.array(z.object({ observedAt: instant, severity: score.nullish(), note: text })).optional(),
+  updates: z.array(z.object({ observedAt: instant, severity: score.nullish(), note: text, answers:answers.optional(), snapshots:snapshots.optional() })).optional(),
 }).refine(e => !!e.startedAt !== !!e.observedDate && (e.minutes == null || (!e.ongoing && !e.endedAt)));
 const action = z.enum(["Taken", "Missed", "Started", "Stopped", "Changed"]);
 const treatment = z.object({
@@ -61,6 +70,8 @@ const treatment = z.object({
 const editableDay = z.union([day, z.literal("")]);
 const editableTime = z.union([z.iso.time(), z.literal("")]);
 const eventDraft = {
+  changes:answers.optional(), eventQuestions:eventQuestions.optional(), eventGuide:guide.optional(),
+  symptomId:text.optional(), hideSeverity:z.boolean().optional(),
   startMode: z.enum(["known","unknown","approximate"]).optional(),
   minutes: z.union([text,z.number()]).optional(), approxDuration: z.boolean().optional(),
   updateScore: score.nullish(), updateNote: text.optional(),
@@ -77,15 +88,23 @@ const draft = z.discriminatedUnion("type", [
   z.object({ ...eventDraft, type: z.literal("symptom-event"), original: symptom.nullish() }),
   z.object({ ...eventDraft, type: z.literal("treatment"), original: treatment.nullish() }),
 ]);
+const libraryItem = z.object({
+  id:text.min(1), name:text.trim().min(1), category:text, custom:z.boolean().optional(),
+  state:z.enum(["enabled","paused","archived"]), quick:z.boolean(), order:z.int().nonnegative(),
+  severity:z.boolean().optional(), guide:guide.optional(),
+});
 const schemas = {
   dailyLogs: daily, symptomEvents: symptom, treatments: treatment, dailyQuestions: question,
   preferences: z.object({ id: z.literal("settings"), brief: z.boolean(), favourites: list,
+    skippedSetup:z.boolean().optional(), currentEnabled:z.boolean().optional(), dailyEnabled:z.boolean().optional(),
+    library:z.array(libraryItem).optional(), configRevision:z.int().nonnegative().optional(),
+    profiles:z.array(z.enum(Object.keys(profiles))).optional(),
     reminderDays: z.int().min(1).max(365).optional() }),
   observations: observation, drafts: draft,
 };
 export const stores = Object.keys(schemas);
 const backup = z.strictObject({
-  format: z.literal("trace"), version: z.literal(2), schemaVersion: z.literal(5),
+  format: z.literal("trace"), version: z.literal(3), schemaVersion: z.literal(5),
   exportedAt: instant, counts: z.record(text, z.int().nonnegative()),
   data: z.strictObject(Object.fromEntries(stores.map(k => [k, z.array(schemas[k])]))),
 });
@@ -103,11 +122,25 @@ function validate(file) {
     days.add(log.date);
   }
   for (const event of file.data.symptomEvents) {
+    if (event.eventQuestions?.some(q => q.symptomId !== event.symptomId)) {
+      throw new Error("Event definitions belong to a different symptom.");
+    }
     if (event.endedAt && (event.ongoing || Date.parse(event.endedAt) < Date.parse(event.startedAt))) {
       throw new Error("Invalid event duration.");
     }
   }
   const known = new Map(file.data.dailyQuestions.map(q => [q.id, q]));
+  const prefs = file.data.preferences[0] ?? {favourites:[]};
+  const overrides = prefs.library ?? [];
+  const {library} = libraryFor(prefs,[]);
+  if (new Set(overrides.map(s => s.id)).size !== overrides.length ||
+      new Set(library.map(s => symptomKey(s.name))).size !== library.length ||
+      overrides.some(s => !!s.custom === defaults.some(d => d.id === s.id))) {
+    throw new Error("Conflicting symptom definitions.");
+  }
+  for (const q of known.values()) {
+    if (q.symptomId && !library.some(s => s.id === q.symptomId)) throw new Error("Unknown symptom.");
+  }
   const standards = [...dailyQuestions, ...additions];
   for (const q of standards) {
     const imported = known.get(q.id);
@@ -120,11 +153,26 @@ function validate(file) {
       throw new Error("Missing observation definition.");
     }
   }
-  for (const row of [...file.data.dailyLogs, ...file.data.observations, ...file.data.drafts.filter(d => ["daily","current"].includes(d.type))]) {
-    for (const [key, value] of Object.entries(row.answers ?? row.changes)) {
-      const q = row.snapshots?.[key] ?? row.definitions?.[key] ?? known.get(key);
+  const updates = file.data.symptomEvents.flatMap(e => (e.updates ?? []).map(u => ({...u,type:"symptom-event"})));
+  for (const row of [...file.data.dailyLogs, ...file.data.observations, ...file.data.symptomEvents, ...updates, ...file.data.drafts]) {
+    const scope = row.type === "symptom-event" || row.symptomName && !row.type ? "event" : row.type ?? "daily";
+    for (const [key, value] of Object.entries(row.answers ?? row.changes ?? {})) {
+      const q = row.snapshots?.[key] ?? row.definitions?.[key] ?? row.eventQuestions?.find(q => q.id === key) ?? known.get(key);
       if (value == null || value === "") continue;
-      if (q && (q.type === "scale") !== (typeof value === "number")) throw new Error("Invalid answer type.");
+      if (scope === "event" && !row.changes && !row.snapshots?.[key]) throw new Error("Missing event definition.");
+      if (q && (q.scope ?? "daily") !== scope) throw new Error("Invalid measurement context.");
+      if ((q?.configured || known.get(key)?.configured && q?.symptomId && !standards.some(s => s.id === key)) && (!known.has(key) || semanticKey(q) !== semanticKey(known.get(key)))) {
+        throw new Error("Conflicting measurement meaning.");
+      }
+      if (q && !special.includes(value)) {
+        if (q.type === "multiple" && (!Array.isArray(value) || value.some(v => !q.options.includes(v)))) {
+          throw new Error("Unknown selection.");
+        }
+        if (q.type === "body" && (!Array.isArray(value) || value.length !== 2)) throw new Error("Invalid location.");
+        if ((q.type === "scale") !== (typeof value === "number") ||
+          ["multiple","body","context"].includes(q.type) !== Array.isArray(value)) throw new Error("Invalid answer type.");
+        if (!row.changes && numeric.includes(q.type)) validateValue(q,value);
+      }
       if (row.type === "current" && q?.scope !== "current") throw new Error("Invalid current question.");
       const standard = standards.find(item => item.id === key);
       if (standard && (standard.type !== q?.type || standard.scaleId !== q?.scaleId)) {
@@ -136,7 +184,7 @@ function validate(file) {
 
 export async function createBackup(database = db) {
   return database.transaction("r", database.tables, async () => {
-    const file = { format: "trace", version: 2, schemaVersion: database.verno,
+    const file = { format: "trace", version: 3, schemaVersion: database.verno,
       exportedAt: new Date().toISOString(), counts: {}, data: {} };
     for (const k of stores) {
       file.data[k] = await database.table(k).toArray();
@@ -163,6 +211,7 @@ export function parseBackup(json) {
     file.version = 2;
     file.schemaVersion = 5;
   }
+  if (file?.version === 2 && file.schemaVersion === 5) file.version = 3;
   validate(file);
   return file;
 }
@@ -191,6 +240,19 @@ export async function restore(file, approved = null, database = db) {
     const pristine = stores.every(k => k === "dailyQuestions" || !local[k].size) &&
       dailyQuestions.every(q => canonical(local.dailyQuestions.get(q.id)) === canonical(q)) &&
       local.dailyQuestions.size === dailyQuestions.length;
+    // Never merge a different custom library into a non-empty journal by name.
+    const incomingPrefs = file.data.preferences[0];
+    const existingPrefs = local.preferences.get("settings");
+    if (existingPrefs && incomingPrefs?.library &&
+        canonical(existingPrefs.library ?? []) !== canonical(incomingPrefs.library)) {
+      throw new Error("Tracking libraries differ. Restore into a fresh profile.");
+    }
+    if (!pristine) for (const incoming of file.data.dailyQuestions) {
+      const current = local.dailyQuestions.get(incoming.id);
+      if (current && (current.configured || incoming.configured) && semanticKey(current) !== semanticKey(incoming)) {
+        throw new Error("Measurement definitions differ. Restore into a fresh profile.");
+      }
+    }
     for (const k of stores) {
       const group = plan[k] = { add: [], replaceDefaults: [], identical: [], conflicts: [] };
       for (const row of file.data[k]) {
@@ -206,7 +268,8 @@ export async function restore(file, approved = null, database = db) {
     }
     if (approved) {
       if (canonical(approved) !== canonical(plan)) throw new Error("Data changed. Preview the file again.");
-      for (const k of stores) {
+      const order = ["preferences","dailyQuestions",...stores.filter(k => !["preferences","dailyQuestions"].includes(k))];
+      for (const k of order) {
         const rows = new Map(file.data[k].map(r => [r.id, r]));
         await database.table(k).bulkAdd(plan[k].add.map(key => rows.get(key)));
         for (const key of plan[k].replaceDefaults) await database.table(k).put(rows.get(key));
@@ -220,8 +283,11 @@ export function recordsCsv(entries) {
   const rows = [["Local date", "Type", "Name", "Started", "Severity", "Answers", "Locations",
     "Context", "Relief", "Descriptors", "Ongoing", "Ended", "Status", "Dose", "Notes", "Legacy", "Observed", "Time label", "Duration type", "Minutes", "Approximate start", "Event ID", "Updates"]];
   for (const r of entries) {
-    const answers = Object.entries(r.answers ?? {}).map(([k,v]) =>
-      (r.snapshots?.[k]?.label ?? k) + " = " + (v ?? "")).join(" | ");
+    const answers = Object.entries(r.answers ?? {}).map(([k,v]) => {
+      const q = r.snapshots?.[k];
+      const unit = q?.unit && Number.isFinite(Number(v)) ? " " + q.unit : "";
+      return (q?.label ?? k) + " [" + (q?.type ?? "legacy") + ", " + k + "] = " + (v ?? "") + unit;
+    }).join(" | ");
     const pairs = obj => Object.entries(obj ?? {}).map(([k,v]) => k + " (" + v + ")").join(", ");
     rows.push([entryDay(r), r.type === "daily" ? (r.reflection ? "reflection" : "earlier daily") : r.type, r.name ?? r.symptomName, r.startedAt, r.severity, answers,
       [r.location, pairs(r.sites)].filter(Boolean).join(", "), r.context?.join(", "), pairs(r.relief),

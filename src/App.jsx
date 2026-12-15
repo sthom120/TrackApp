@@ -3,6 +3,7 @@ import { liveQuery } from "dexie";
 import { Activity, ChevronLeft } from "lucide-react";
 import Updates from "./components/Updates";
 import "./App.css";
+import { eventConfig } from "./data/library";
 import { db, readRecords, seedDailyQuestionsIfNeeded } from "./data/traceDb";
 import { localDate, localTime, newId } from "./data/records";
 import BottomNav from "./components/BottomNav";
@@ -75,7 +76,9 @@ export default function App() {
     const existing = draft ?? drafts.find(d => d.type === type && (original
       ? d.original?.id === original.id
       : type === "daily" && !d.original && d.date === localDate()));
-    const session = existing ?? { id: newId(), type, original, symptomName, details };
+    const item = data.library.find(s => s.name === symptomName);
+    const session = existing ?? { id: newId(), type, original, symptomName, details,
+      ...(item ? eventConfig(item,data.questions) : {}) };
     if (!existing && symptomName) {
       const start = new Date();
       db.drafts.put({ ...session, date: localDate(start), time: localTime(start) })
@@ -106,7 +109,10 @@ export default function App() {
   }
 
   function prefer(values) {
-    db.preferences.put({ ...data.preferences, ...values }).catch(() =>
+    db.transaction("rw",db.preferences,async () => {
+      const latest = await db.preferences.get("settings") ?? data.preferences;
+      await db.preferences.put({ ...latest, ...values });
+    }).catch(() =>
       setError("Could not save preferences."));
   }
 

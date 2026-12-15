@@ -4,7 +4,9 @@ import { createServer } from "node:http";
 import { readFileSync, readdirSync } from "node:fs";
 import assert from "node:assert/strict";
 
-let root = "node_modules/trace-v1.local";
+import process from "node:process";
+const phase1 = process.argv.includes("--phase1");
+let root = phase1 ? "node_modules/trace-phase1.local" : "node_modules/trace-v1.local";
 const types = { html: "text/html", js: "application/javascript", css: "text/css",
   png: "image/png", webmanifest: "application/manifest+json" };
 const server = createServer((req,res) => {
@@ -33,11 +35,16 @@ try {
   };
   await page.goto(url);
   await page.waitForFunction(() => navigator.serviceWorker.controller);
-  await click("Start check-in");
-  await page.getByLabel("Check-in date").fill("2021-01-02");
+  if (phase1) {
+    await click("Record now");
+    await page.getByRole("group",{name:/pain right now/}).getByRole("button",{name:"0",exact:true}).click();
+    await click("Save check-in");
+  }
+  await click(phase1 ? "Daily reflection" : "Start check-in");
+  await page.getByLabel(phase1 ? "Reflection date" : "Check-in date").fill("2021-01-02");
   await click("Detailed");
   await click("15–30 minutes");
-  await click("Save daily log");
+  await click(phase1 ? "Save reflection" : "Save daily log");
   await click("Stiffness");
   await click("Ongoing");
   await click("Save symptom event");
@@ -47,7 +54,7 @@ try {
   await click("Fatigue");
   await page.getByLabel("Notes (optional)").fill("Synthetic draft");
   const before = await exportFile();
-  assert.equal(before.version,1);
+  assert.equal(before.version,phase1 ? 2 : 1);
   for (const key of Object.keys(before.data)) assert.ok(before.counts[key] > 0);
   await click("Today");
   root = "dist";
@@ -56,7 +63,7 @@ try {
   await page.getByText("Record now").waitFor();
   const after = await exportFile();
   assert.equal(after.schemaVersion,5);
-  assert.deepEqual(after.data,{ ...before.data, observations:[] });
+  assert.deepEqual(after.data,{ observations:[], ...before.data });
   const fresh = await browser.newPage();
   await fresh.goto(url);
   await fresh.getByRole("button",{name:"More",exact:true}).click();
@@ -86,7 +93,7 @@ try {
   await page.getByText("Draft saved").waitFor();
   await click("Today");
   const complete = await exportFile();
-  assert.equal(complete.counts.observations,1);
+  assert.equal(complete.counts.observations,phase1 ? 2 : 1);
   assert.equal(complete.counts.drafts,2);
   assert.equal(complete.counts.symptomEvents,1);
   assert.equal(complete.data.symptomEvents[0].updates.length,1);
@@ -102,7 +109,7 @@ try {
   await target.getByText(/Import complete/).waitFor();
   const [download] = await Promise.all([target.waitForEvent("download"),target.getByText("Export full JSON backup").click()]);
   assert.deepEqual(JSON.parse(readFileSync(await download.path(),"utf8")).data, complete.data);
-  console.log("1.0 upgrade and JSON import passed. All seven 1.1 stores round-tripped in fresh Chrome.");
+  console.log(phase1 ? "Phase 1" : "1.0", "upgrade and JSON import passed. All seven 1.1 stores round-tripped in fresh Chrome.");
 } finally {
   await browser?.close();
   server.close();

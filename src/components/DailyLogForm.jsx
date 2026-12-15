@@ -1,20 +1,19 @@
 import { useState } from "react";
-import ChoiceQuestion from "./ChoiceQuestion";
-import ScaleQuestion from "./ScaleQuestion";
-import TextQuestion from "./TextQuestion";
+import Measurement from "./Measurement";
+import { validateValue } from "../data/library";
 import { observationLabels } from "../data/dailyQuestions";
 import { saveObservation, saveDailyLog } from "../data/traceDb";
 import { dailyChanges, eventInstant, localTime, localDate, snapshot, visibleQuestions } from "../data/records";
 import { useWrite } from "../useWrite";
 
-const controls = { scale: ScaleQuestion, choice: ChoiceQuestion, text: TextQuestion };
-
 export default function DailyLogForm({ questions, entries, now, editing, onDone,
   session, persist, preferences, prefer }) {
   const current = session?.type === "current";
   const [instant] = useState(() => session?.initialAt ? new Date(session.initialAt) : editing?.observedAt ? new Date(editing.observedAt) : now);
+  const [expanded,setExpanded] = useState(false);
   const [selected, setSelected] = useState(session?.date ?? editing?.date);
-  const [brief, setBrief] = useState(preferences?.brief ?? true);
+  const [brief, setBrief] = useState(() => (preferences?.brief ?? true) &&
+    questions.some(q => q.isActive && q.importance === "essential" && (q.scope ?? "daily") === (current ? "current" : "daily")));
   const [draft, setDraft] = useState(session?.changes ? session : null);
   const write = useWrite();
   const date = current ? draft?.date ?? localDate(instant) : selected ?? draft?.date ?? localDate(now);
@@ -23,12 +22,17 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
   const matches = current ? [] : entries.filter(e => e.type === "daily" && e.date === date);
   const ambiguous = !editing && matches.length > 1;
   const record = draft ? draft.original : editing ?? matches[0];
-  const visible = visibleQuestions(questions.filter(q => (q.scope === "current") === current), brief).map(q =>
+  const visible = visibleQuestions(questions.filter(q => (q.scope ?? "daily") === (current ? "current" : "daily")), brief).map(q =>
     draft?.definitions?.[q.id] ?? record?.snapshots?.[q.id] ?? snapshot(q)
   );
   const changes = draft?.changes ?? {};
 
-  const linkable = visible.filter(q => q.symptomId &&
+  // Recover paused or replaced definitions only in their unfinished draft.
+  for (const q of Object.values(draft?.definitions ?? {})) {
+    if (Object.hasOwn(changes,q.id) && !questions.some(item => item.id === q.id && item.isActive)) visible.push(q);
+  }
+  const compact = visible.length > 10 && !expanded && !write.error && !session?.changes;
+  const linkable = visible.filter(q => q.symptomId && q.type === "scale" && q.scaleId !== "sleep" &&
     (Object.hasOwn(changes, q.id) ? changes[q.id] : record?.answers[q.id]) > 0);
 
   function patch(fields) {
@@ -78,6 +82,7 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
       record.answers[id] !== "" && !Object.hasOwn(fields.answers, id)
     ) && !window.confirm("Remove the cleared answers from this check-in?")) return;
     write.run(async () => {
+      for (const q of visible) validateValue(q,fields.answers[q.id]);
       const link = linkable.find(q => q.id === draft?.ongoingId);
       const saved = current ? await saveObservation(record, {
         ...fields, label, observedAt: date === localDate(instant) && time === localTime(instant)
@@ -118,21 +123,20 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
           }}>{name}</button>)}</div>
         <small>{current ? "How do you feel right now? Choose any one or more." : "Answer what you can. Skipped questions stay blank."}</small>
         {!visible.length && <p>No active questions in this mode. Check More.</p>}
-        {visible.map(q => {
-          const Control = controls[q.type];
+        {(compact ? visible.slice(0,6) : visible).map(q => {
           const value = Object.hasOwn(changes, q.id) ? changes[q.id] : record?.answers?.[q.id];
-          return Control && <div className="card question" key={q.id}>
-            <Control question={q} value={q.type === "text" ? value ?? "" : value}
-              scaleGuide={q.guide} onChange={(_, next) => update(q, next)} />
+          return <div className="card question" key={q.id}>
+            <Measurement question={q} value={value} onChange={(_, next) => update(q, next)} />
             <button className="link" type="button" aria-label={"Skip " + q.label}
               onClick={() => update(q, null)}>{value == null && Object.hasOwn(changes,q.id) ? "Skipped" : "Skip"}</button>
           </div>;
         })}
+        {compact && <button type="button" onClick={() => setExpanded(true)}>Show {visible.length-6} more questions</button>}
         {current && !record?.eventId && !!linkable.length &&
           <label>Still ongoing? (optional)
             <select value={draft?.ongoingId ?? ""} onChange={e => patch({ ongoingId: e.target.value })}>
               <option value="">Check-in only</option>
-              {linkable.map(q => <option key={q.id} value={q.id}>Link or start ongoing {q.symptomId}</option>)}
+              {linkable.map(q => <option key={q.id} value={q.id}>Link or start ongoing {q.symptomName ?? q.symptomId}</option>)}
             </select>
             <small>Reuses an open episode. You can add the start time later.</small>
           </label>}

@@ -1,3 +1,4 @@
+import PersonalSummary from "../components/PersonalSummary";
 import { useState } from "react";
 import { localDate } from "../data/records";
 import { entryDay } from "../data/traceDb";
@@ -73,9 +74,9 @@ export default function InsightsPage({ entries, now }) {
         <h2>Whole day · reflections and earlier logs</h2>
         <p>Stiffness severity {scoreText(stats.dayStiffness)}</p>
         <p>Days recorded · {stats.logs.length} of {stats.days}</p>
-        <p>{stats.complete} with all four standard essentials answered</p>
         <small>{exclusions(stats)}</small>
       </article>
+      <PersonalSummary items={stats.personal}/>
       <Trend label="Whole-day pain" series={stats.pain} stats={stats}/>
       <Trend label="Whole-day fatigue" series={stats.fatigue} stats={stats}/>
       <Frequency label="Morning stiffness duration and status" items={stats.stiffness}/>

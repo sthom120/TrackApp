@@ -1,3 +1,4 @@
+import PersonalSummary from "../components/PersonalSummary";
 import { useState } from "react";
 import { counts, scoreText, distribution, exclusions } from "../data/insights";
 import { localDate } from "../data/records";
@@ -15,13 +16,16 @@ export default function ReportPage({ stats: s, close }) {
   const [full, patterns, symptoms, ongoing, treatments, details] = include;
   const selected = symptoms ? s.symptoms.filter(e => notes.includes(e.id)) : [];
   const rows = [...s.current, ...s.logs, ...s.symptoms, ...s.treatments];
+  function withoutNotes(record) {
+    return Object.fromEntries(Object.entries(record.answers ?? {}).filter(([key]) => record.snapshots?.[key]?.type !== "text"));
+  }
   function detailRecord(e) {
     if (e.type === "symptom-event") {
       const updates = e.updates?.filter(u => {
         const day = localDate(new Date(u.observedAt));
         return day >= s.from && day <= s.to;
-      }).map(u => ({ ...u, note: "" }));
-      return { ...e, comments: "", updates };
+      }).map(u => ({ ...u, note: "", answers:withoutNotes(u) }));
+      return { ...e, comments: "", updates, answers:withoutNotes(e) };
     }
     if (e.type !== "daily") return e;
     const patternKeys = ["day-stiffness", "morning-stiffness", "daily-impact"];
@@ -58,9 +62,10 @@ export default function ReportPage({ stats: s, close }) {
         <h3>Current check-ins · {s.current.length}</h3>
         <p>Average pain {scoreText(s.nowPain)}<br/>Fatigue {scoreText(s.nowFatigue)}<br/>Stiffness {scoreText(s.nowStiffness)}</p>
         <h3>Whole day · reflections and earlier daily logs</h3>
-        <p>Days recorded · {s.logs.length} of {s.days}. All four standard essentials completed · {s.complete}.</p>
+        <p>Days recorded · {s.logs.length} of {s.days}.</p>
         <p>Average pain {scoreText(s.pain)}<br/>Average fatigue {scoreText(s.fatigue)}</p>
       </>}
+      <PersonalSummary items={s.personal.filter(g => ["Symptom event","Episode update"].includes(g.scope) ? symptoms : full)}/>
       {patterns && <>
         <h3>Whole-day stiffness severity</h3><p>{scoreText(s.dayStiffness)}</p>
         <h3>Morning stiffness duration and status</h3><p>{distribution(s.stiffness)}</p>

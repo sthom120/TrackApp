@@ -87,3 +87,14 @@ details.card { padding-block: 6px; }
 .reflection small { margin-left: auto; }
 .checkin summary { color: white; }
 .checkin :focus-visible { outline-color: white; }
+
+.library .activity svg:last-child { margin-left: auto; }
+.library .activity { padding-block: 12px; }
+.library .activity small { margin: 2px 0 0; font-weight: 400; }
+.library label.row { min-height: 48px; margin: 4px 0; }
+.library input[type=checkbox] { flex: none; }
+.library .card > .activity { border: 0; padding-inline: 0; }
+.library .chips { margin-bottom: 10px; }
+.library input[type=search] { appearance: none; }
+.answer-state summary { color: var(--muted); font-size: .9rem; }
+.question .chips { padding-top: 6px; }
