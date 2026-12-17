@@ -95,8 +95,28 @@ async function checkRevision(table, record) {
   return current;
 }
 
-function write(table, previous, fields, type, draftId, remainder) {
+// The editor owns an in-memory snapshot. No locks or revision fields are
+// persisted in older drafts. Compare within the same transaction as each write.
+async function checkDraft(guard) {
+  if (JSON.stringify(await db.drafts.get(guard.id)) !== JSON.stringify(guard.expected)) {
+    throw new Error("Draft changed in another tab. Copy your changes before reopening the entry.");
+  }
+}
+
+export function updateDraft(guard,next) {
+  return db.transaction("rw",db.drafts,async () => {
+    await checkDraft(guard);
+    if (next) await db.drafts.put(next);
+    else await db.drafts.delete(guard.id);
+    guard.expected = next;
+  });
+}
+
+function write(table, previous, fields, type, draft, remainder) {
+  const guard = typeof draft === "object" && draft;
+  const draftId = guard ? guard.id : draft;
   return db.transaction("rw", table, db.drafts, async () => {
+    if (guard) await checkDraft(guard);
     const original = previous ? await checkRevision(table, previous) : null;
     const now = new Date().toISOString();
     const record = {
@@ -140,8 +160,10 @@ function write(table, previous, fields, type, draftId, remainder) {
     if (original) await table.put(record);
     else await table.add(record);
     if (draftId) {
-      if (remainder) await db.drafts.put({ ...remainder, original: record, id: draftId });
+      const next = remainder ? { ...remainder, original: record, id: draftId } : undefined;
+      if (next) await db.drafts.put(next);
       else await db.drafts.delete(draftId);
+      if (guard) guard.expected = next;
     }
     return record;
   });
@@ -216,15 +238,31 @@ export function resolveSymptom(event) {
 
 export function deleteRecord(record) {
   const table = { current: db.observations, daily: db.dailyLogs, treatment: db.treatments, "symptom-event": db.symptomEvents }[record.type];
-  return db.transaction("rw", table, async () => {
+  return db.transaction("rw", table, db.drafts, async () => {
     await checkRevision(table, record);
+    if (await db.drafts.filter(d => d.type === record.type && d.original?.id === record.id).count()) {
+      throw new Error("Resume or discard the unfinished edit before deleting this entry.");
+    }
     await table.delete(record.id);
+  });
+}
+
+// Compare under the write lock so a stale tab cannot replace newer questions.
+export function saveQuestions(expected,text) {
+  return db.transaction("rw",db.drafts,async () => {
+    const id = "appointment-questions";
+    const saved = await db.drafts.get(id);
+    if ((saved && saved.type !== "appointment") || (saved?.text ?? "") !== expected) {
+      throw new Error("Questions changed in another tab. Copy your text before reopening the report.");
+    }
+    if (text) await db.drafts.put({id,type:"appointment",text});
+    else await db.drafts.delete(id);
   });
 }
 
 export function entryDay(entry) {
   if (entry.type === "daily") return entry.date;
-  if (entry.action === "Marker") return entry.markerDate;
+  if (entry.type === "treatment" && entry.action === "Marker") return entry.markerDate;
   if (entry.type === "symptom-event" && !entry.startedAt) return entry.observedDate;
   return entry.localDay ?? localDate(new Date(entry.type === "current" ? entry.observedAt : entry.startedAt));
 }

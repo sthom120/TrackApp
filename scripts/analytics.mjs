@@ -27,7 +27,7 @@ function fixture(file,days) {
       const answers = {focus:String(base+(i%4)), "now-pain":(i+base)%8,"now-fatigue":(i+base)%6};
       const snapshots = {focus:q};
       for (const name of ["pain","fatigue"]) snapshots["now-"+name] = {id:"now-"+name,scope:"current",
-        type:"scale",label:name+" now",symptomId:name,scaleId:name};
+        type:"scale",label:name==="fatigue" ? "How much energy do I have for working, reading, preparing meals and doing the usual activities that require sustained attention today?" : name+" now",symptomId:name,scaleId:name};
       file.data.observations.push({id:"obs-"+i+h,type:"current",label,observedAt,localDay:day(i),offsetMinutes:-600,
         createdAt:observedAt,updatedAt:observedAt,revision:1,answers,snapshots});
     }
@@ -84,10 +84,12 @@ try {
     await page.reload();
     await privacy();
     const data = fixture(await download(),bench && !process.argv.includes("--month") ? 1826 : 30);
+    const importStart = Date.now();
     await page.locator("input[type=file]").setInputFiles({name:"synthetic.json",mimeType:"application/json",buffer:Buffer.from(JSON.stringify(data))});
     page.once("dialog",d => d.accept());
     await page.getByText("Confirm import").click();
     await page.getByText(/Import complete/).waitFor();
+    const imported = Date.now()-importStart;
     await tap("Insights");
     await page.getByLabel("Explore").waitFor();
     if (bench) {
@@ -103,9 +105,28 @@ try {
         const all = await measure(() => select("Period","all"));
         const plot = await measure(async () => {await select("Explore","1");await page.locator(".plot").waitFor();});
         const report = await measure(async () => {await select("Explore","5");await page.locator(".report").waitFor();});
-        timings.push([load,all,plot,report]);
+        const history = await measure(async () => {await tap("History");await page.locator("article").first().waitFor();});
+        timings.push([load,all,plot,report,history]);
       }
-      console.log(data.counts,"ms [open, all dates, trend, report]",timings);
+      console.log(data.counts,"ms [open, all dates, trend, report, history]",timings);
+      await privacy();
+      let start=Date.now();
+      const reexport=await download();
+      console.log("restore including preview, export ms",imported,Date.now()-start);
+      for (const [store,rows] of Object.entries(data.data)) {
+        const sorted = rows => [...rows].sort((a,b) => a.id.localeCompare(b.id));
+        assert.deepEqual(sorted(reexport.data[store]),sorted(rows),store+" round trip");
+      }
+      start=Date.now();
+      await page.reload();
+      await page.getByText("Record now",{exact:true}).waitFor();
+      console.log("offline reload ms",Date.now()-start);
+      start=Date.now();
+      await tap("Record now");
+      await page.getByRole("group",{name:/stiffness right now/}).getByRole("button",{name:"2",exact:true}).click();
+      await tap("Save check-in");
+      await page.getByText("Changes saved.").waitFor();
+      console.log("check-in ms",Date.now()-start);
       assert.deepEqual(errors,[]);
       continue;
     }
@@ -138,14 +159,48 @@ try {
     const preview = page.locator(".report");
     assert.match(await preview.innerText(),/Ease of concentration/);
     assert.doesNotMatch(await preview.innerText(),/Private|Example|pain now/);
+    assert.doesNotMatch(await preview.innerText(),/variation|Series \d/);
+    await page.getByLabel("Print these questions").check();
+    await select("Report format","full");
+    assert.match(await preview.innerText(),/variation/);
     await check("appointment");
     await page.emulateMedia({media:"print"});
     assert.equal(await page.locator("nav").isVisible(),false);
     assert.ok((await page.pdf({format:"A4",path:shots+"/appointment"+width+".pdf"})).length>1000);
     await page.emulateMedia({media:"screen"});
+    if (width===390) {
+      const pdf = async name => {
+        await page.emulateMedia({media:"print"});
+        assert.equal(await page.locator(".report-controls").first().isVisible(),false);
+        await page.pdf({format:"A4",path:shots+"/"+name+".pdf"});
+        await page.emulateMedia({media:"screen"});
+      };
+      await select("Report format","short");
+      await pdf("concise");
+      await page.getByText("Symptoms and measurements",{exact:true}).click();
+      const owners = page.locator(".report-controls details").first();
+      await owners.getByText("Focus",{exact:true}).click();
+      await page.getByLabel("Print these questions").uncheck();
+      await pdf("none");
+      for(const box of await owners.locator("input").all()) await box.check();
+      for(const box of await owners.locator("input").all()) await box.check();
+      await select("Report format","full");
+      await page.getByLabel("Questions or concerns").fill("How can I describe the variation in these readings?\n"+"What additional context would make this a useful record at our next appointment? ".repeat(40));
+      await page.getByText("Questions saved on this device.").waitFor();
+      await page.getByLabel("Print these questions").check();
+      await pdf("multiple");
+      await page.getByText("Include in report",{exact:true}).click();
+      await page.getByLabel("Detailed records").check();
+      await pdf("records");
+    }
     await page.reload();
     await tap("Insights");
     await tap("Prepare appointment report");
+    if (width===390) {
+      await page.emulateMedia({media:"print"});
+      await page.pdf({format:"A4",path:shots+"/sparse.pdf"});
+      await page.emulateMedia({media:"screen"});
+    }
     assert.match(await page.getByLabel("Questions or concerns").inputValue(),/variation/);
     assert.doesNotMatch(await preview.innerText(),/variation/);
     await privacy();

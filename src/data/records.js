@@ -16,6 +16,11 @@ export function localTime(now = new Date()) {
   return pad(now.getHours()) + ":" + pad(now.getMinutes());
 }
 
+export function recordedClock(e) {
+  const at = new Date(e.observedAt ?? e.startedAt);
+  return e.offsetMinutes == null ? localTime(at) : new Date(at.getTime()-e.offsetMinutes*60000).toISOString().slice(11,16);
+}
+
 export function eventInstant(date, time) {
   const value = new Date(date + "T" + time);
   if (localDate(value) !== date || localTime(value) !== time) {
@@ -81,6 +86,7 @@ export function canonicalMinutes(value) {
 }
 
 export function formatMinutes(minutes) {
-  const rounded = Math.round(minutes*100)/100;
-  return (rounded >= 60 ? Math.floor(rounded/60)+" h " : "") + Number((rounded%60).toFixed(2))+" min";
+  if (minutes > 0 && minutes < .05) return "<0.1 min";
+  const rounded = Math.round(minutes*10)/10;
+  return (rounded >= 60 ? Math.floor(rounded/60)+" h " : "") + Number((rounded%60).toFixed(1))+" min";
 }

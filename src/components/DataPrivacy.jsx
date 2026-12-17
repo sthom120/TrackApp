@@ -50,11 +50,12 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
     setPreview(null);
     if (!file) return;
     await write.run(async () => {
+      if (file.size > 64*1024*1024 && !window.confirm("This large backup may exceed the memory available on this device. Continue previewing here?")) throw new Error("Preview cancelled. Your records are unchanged.");
       try {
         const backup = parseBackup(await file.text());
         setPreview({ backup, plan: await restore(backup) });
       } catch (error) {
-        if (error.message?.endsWith("Restore into a fresh profile.")) throw error;
+        if (error.message?.startsWith("This backup needs") || error.message?.endsWith("Restore into a fresh profile.")) throw error;
         throw new Error("Cannot preview this file. Choose a complete, supported Trace JSON backup.", {cause:error});
       }
     }, "Preview ready. No changes made.", "Checking file…");
@@ -77,6 +78,7 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
     }, "Storage request finished.", "Requesting…")}>Request persistent storage</button>}
     <h3>Backup and export</h3>
     <p>Downloads contain sensitive, unencrypted health information. Keep them private and outside the project folder.</p>
+    <p>Keep a secure copy away from this device before updating. Earlier versions may be unable to read an upgraded journal or backup.</p>
     <p>Last confirmed JSON export · {last ? new Date(last).toLocaleString() : "None"}</p>
     <label>Backup reminder
       <select value={preferences.reminderDays ?? 7} onChange={e => prefer({ reminderDays: Number(e.target.value) })}>

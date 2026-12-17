@@ -54,6 +54,10 @@ try {
     await tap("Save symptom");
     await button("Edit symptom").waitFor();
     await check("configured");
+    await tap("Pause");
+    await button("Enable").waitFor();
+    await tap("Enable");
+    await button("Pause").waitFor();
     await tap("Begin tracking");
     await tap(/Walking distance Favourite/);
     await page.getByLabel(/Walking distance km/).fill("1.25");

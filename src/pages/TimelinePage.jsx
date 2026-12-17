@@ -2,11 +2,12 @@ import { useState } from "react";
 import { Pencil, Trash2 } from "lucide-react";
 import { deleteRecord, entryDay, resolveSymptom } from "../data/traceDb";
 import { formatDay, title } from "../data/options";
-import { newId } from "../data/records";
+import { newId, recordedClock } from "../data/records";
 import RecordDetails from "../components/RecordDetails";
 import { useWrite } from "../useWrite";
 
 export default function TimelinePage({ entries, open }) {
+  const [limit,setLimit] = useState(30);
   const [type, setType] = useState("");
   const [symptom, setSymptom] = useState("");
   const [from, setFrom] = useState("");
@@ -46,11 +47,11 @@ export default function TimelinePage({ entries, open }) {
     {write.status && <p role="status">{write.status}</p>}
     {write.error && <p role="alert">{write.error}</p>}
     {!filtered.length && <p>No matching entries.</p>}
-    {filtered.map((e,i) => <div key={e.type + e.id}>
+    {filtered.slice(0,limit).map((e,i) => <div key={e.type + e.id}>
       {(!i || entryDay(filtered[i-1]) !== entryDay(e)) && <h2 className="group">{formatDay(entryDay(e))}</h2>}
       <article className="card">
         <div className="between"><h3>{title(e)}</h3>
-          {(e.observedAt || e.startedAt) && <small>{new Date(e.observedAt ?? e.startedAt).toLocaleTimeString([], {hour:"2-digit", minute:"2-digit"})}</small>}
+          {(e.observedAt || e.startedAt) && <small>{recordedClock(e)}</small>}
         </div>
         {e.type === "daily" && e.createdAt && <small>First saved {new Date(e.createdAt).toLocaleString()}</small>}
         {e.legacy && <p>Older entry · date and answers may be uncertain</p>}
@@ -67,5 +68,6 @@ export default function TimelinePage({ entries, open }) {
         </div>
       </article>
     </div>)}
+    {filtered.length > limit && <button onClick={() => setLimit(limit+30)}>Show more entries ({filtered.length-limit} remaining)</button>}
   </>;
 }

@@ -33,7 +33,7 @@ const snapshots = z.record(id, definition).refine(map => Object.entries(map).eve
 // older records with extra metadata that must survive a round trip.
 const zone = {localDay:day.optional(),offsetMinutes:z.int().min(-840).max(840).optional()};
 const base = {
-  ...zone,
+  ...zone, label:text.optional(),
   id, createdAt: instant.optional(), updatedAt: instant.optional(), revision: z.int().positive().optional(),
   observedAt: instant.optional(), eventId: id.nullish(),
   name: text.optional(), action: text.optional(), dose: text.optional(), symptomName: text.optional(),
@@ -132,6 +132,8 @@ function validate(file) {
     days.add(log.date);
   }
   for (const event of file.data.symptomEvents) {
+    if (event.action === "Marker") throw new Error("Invalid marker type.");
+    if (event.endDay && !event.endedAt && (event.minutes == null || !event.startedAt)) throw new Error("Invalid episode end date.");
     if (event.eventQuestions?.some(q => q.symptomId !== event.symptomId)) {
       throw new Error("Event definitions belong to a different symptom.");
     }
@@ -165,6 +167,9 @@ function validate(file) {
   }
   const updates = file.data.symptomEvents.flatMap(e => (e.updates ?? []).map(u => ({...u,type:"symptom-event"})));
   for (const row of [...file.data.dailyLogs, ...file.data.observations, ...file.data.symptomEvents, ...updates, ...file.data.drafts]) {
+    if (row.id === "appointment-questions" && row.type !== "appointment" && file.data.drafts.includes(row)) {
+      throw new Error("Reserved draft identifier.");
+    }
     const scope = row.type === "symptom-event" || row.symptomName && !row.type ? "event" : row.type ?? "daily";
     for (const [key, value] of Object.entries(row.answers ?? row.changes ?? {})) {
       const q = row.snapshots?.[key] ?? row.definitions?.[key] ?? row.eventQuestions?.find(q => q.id === key) ?? known.get(key);
@@ -214,6 +219,7 @@ export function parseBackup(json) {
     if (["__proto__", "constructor", "prototype"].includes(key)) throw new Error("Invalid field.");
     return value;
   });
+  if (file?.format === "trace" && file.version > 4) throw new Error("This backup needs a newer version of Trace. Keep the original file.");
   if (file?.version === 1 && file.schemaVersion === 4 && file.data && file.counts &&
       !("observations" in file.data) && !("observations" in file.counts)) {
     file.data.observations = [];

@@ -69,7 +69,7 @@ function Details({ fields, change }) {
   </>;
 }
 
-export default function QuickSymptomLogForm({ now, editing, session, persist, onDone, entries = [] }) {
+export default function QuickSymptomLogForm({ now, editing, session, draftGuard, persist, onDone, entries = [] }) {
   const write = useWrite();
   const treatment = session?.type === "treatment";
   const [draft, setDraft] = useState(() => initialFields(session, editing, now));
@@ -101,7 +101,7 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
       let saved;
       if (treatment) {
         if (!name.trim()) throw new Error("Enter a treatment name.");
-        saved = await saveTreatment(editing, { name: name.trim(), dose:marker ? "" : dose, action, startedAt, comments, ...(marker && {markerDate:date}) }, session.id);
+        saved = await saveTreatment(editing, { name: name.trim(), dose:marker ? "" : dose, action, startedAt, comments, ...(marker && {markerDate:date}) }, draftGuard?.current ?? session.id);
       } else {
         if (!symptomName.trim()) throw new Error("Enter a symptom or event name.");
         const end = editing?.endedAt && new Date(editing.endedAt);
@@ -125,7 +125,7 @@ export default function QuickSymptomLogForm({ now, editing, session, persist, on
           minutes, approxDuration: minutes != null && draft.approxDuration,
           symptomName: symptomName.trim(), startedAt, severity, location, sites,
           descriptors, relief, context, ongoing, endedAt, comments,
-        }, session?.id);
+        }, draftGuard?.current ?? session?.id);
       }
       setDraft(initialFields(null, null, now));
       onDone?.(saved);

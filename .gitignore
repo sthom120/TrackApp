@@ -54,3 +54,8 @@ src/data/sampleLogs.js
 !public/trace-180.png
 !public/trace-192.png
 !public/trace-512.png
+# Only reviewed synthetic screenshots for the public case study.
+!docs/demo/today.png
+!docs/demo/library.png
+!docs/demo/trend.png
+!docs/demo/report.png

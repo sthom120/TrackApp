@@ -1,42 +1,81 @@
-# Trace 1.1 · Phase 3 development
+# Trace
 
-Trace is a mobile health journal for recording symptoms, daily functioning and treatments. It summarises patient-entered observations for appointments. It makes no diagnoses or recommendations.
+[Open Trace](https://trace-health-journal.sthom120.workers.dev/) · [Case study](CASE-STUDY.md) · [Release checks](RC-REPORT.md) · [Installation and recovery](RELEASE.md)
+
+Trace is a personal health journal for phones and computers. When symptoms change throughout the day, one daily score can miss the difference between a difficult morning and an easier afternoon. Trace lets you record what is happening now, return to an ongoing symptom and prepare a concise summary for an appointment.
+
+**Version 1.1 is a local release candidate.** The public address points to the existing deployment. The features and screenshots below describe this branch. All demonstration records are fictional.
+
+<p>
+  <img src="docs/demo/today.png" width="30%" alt="Today with a current check-in and symptom shortcuts">
+  <img src="docs/demo/library.png" width="30%" alt="Searchable tracking library with optional starter profiles">
+  <img src="docs/demo/report.png" width="36%" alt="One-page appointment report with coverage, a concentration chart and duration summary">
+</p>
 
 ## Everyday use
 
-- **Record now** saves a current check-in. Tap the observation time to backdate or add a label. Record any one or more answers. Detailed mode adds sleep, other symptoms and notes. Blank scores stay blank and zero counts.
-- **Daily reflection** covers the day overall. Return to it at any time. Earlier daily logs keep their original questions. Enable whole-day stiffness severity or wellbeing in More.
-- **Ongoing symptoms** can span days. Choose one symptom to link when saving a current score, or log an event separately. Add observations over time. Mark resolved uses the current time. To enter a different end, edit the episode, turn off Ongoing and open End time or duration. Select Unknown for the start if only the day or duration is known.
-- **Quick logging** saves a symptom in two taps. Optional fields include severity, multiple body locations and sides, descriptors, context, relief observations, notes and duration. Treatment events support reusable names, status, optional dose and observations.
-- **History** groups entries by local day. Filter by date, type or symptom, add past reflections, edit entries, resolve symptoms and confirm deletions.
-- **Insights** opens a summary for the last week. Use Explore to switch to trends, time labels, episodes, the timeline or an appointment report. Choose a period first. The timeline accepts date-only markers. Review selected measurements, notes and questions before printing or saving a PDF. Appointment questions autosave on this device and travel in full JSON backups. Clear the field to delete the draft.
-- **More → Tracking library** lets you search by symptom or category. Open a symptom to enable, pause, favourite or archive it. Use Edit symptom for shortcut order and low energy. Add measurements to the current check-in, reflection or event. Lower display numbers come first.
-- **Starter profiles** preview optional suggestions. Combine profiles or choose Build my own. Remove a profile to forget the shortcut. Pause individual measurements to hide their questions.
-- **More** also manages standalone questions, dashboard shortcuts, preferred mode, storage and backups.
+- **Today** opens directly to logging. Choose Record now, answer one or more questions and save. Set the time or add On waking when relevant. Low energy mode keeps the essentials visible. A daily reflection is optional.
+- **Quick logging** records a symptom, treatment or medication. When duration is uncertain, leave it blank. Mark an episode ongoing, add observations and resolve it later. Enter known durations as hours and minutes.
+- **More → Tracking library** lets you start from suggestions or build your own list. Choose measurement types, units, locations, contexts and scale descriptions. Favourite, reorder, pause or archive items without erasing their history.
+- **History** groups records by day. Filter by date, entry type or symptom, review original answers and resume unfinished work from Today.
+- **Insights** tracks numerical readings and daily means, time labels, episodes and treatment timelines. Explore [a synthetic trend](docs/demo/trend.png). Select a period before preparing a report. Choose the symptom and its measurements, review what is included, then print or save locally as PDF. Appointment questions autosave. Printing them requires a separate choice.
 
-## Privacy and recovery
+## How Trace works
 
-Records and unfinished entries stay in this browser's IndexedDB database. Trace has no accounts, cloud sync, analytics or health-data upload endpoint. The hosting provider still receives ordinary requests for the application files. The service worker caches a fixed list of application files for offline use. Open online first and verify offline reopening.
+| Layer | Implementation |
+| --- | --- |
+| Interface | React, JavaScript, CSS and Lucide. Forms come from the chosen questions and saved definitions. |
+| Journal | [Dexie and IndexedDB](src/data/traceDb.js) store records, preferences, definitions and drafts. Live queries refresh the interface. Transactions check revisions, prevent stale draft replacement and keep related writes together. |
+| Definitions | [Measurement rules](src/data/library.js) distinguish a spelling correction from a changed question, scale, unit or context. Snapshots preserve the original meaning of recorded answers. |
+| Insights | [Analytics](src/data/analytics.js) groups compatible observations, counts sample days and supplies both charts and reports. The lazy module is part of the offline cache. |
+| Recovery | [Zod checks](src/data/backup.js) validate imports. A preview lists changes before an atomic restore. Trace 1.0 uses schema 4. Trace 1.1 adds an observations store in schema 5 and reads JSON formats 1–4. |
+| Delivery | Vite builds a static app. A scoped service worker verifies asset hashes and caches the complete interface. The existing Cloudflare Worker serves the root build. |
 
-**Export a full JSON backup before moving devices or changing sites.** Use More → Data and privacy and verify the downloaded file. Store it securely away from the device. CSV and PDF are for review only. Trace does not encrypt the journal or downloads. Anyone with access to the unlocked browser profile may see them. Clearing site data, private browsing, storage eviction or device loss can result in permanent loss.
+**Interpreting the numbers.** Ten check-ins on one day can outweigh one answer on another day. Switch to daily means to give each observed day equal weight. Missing days remain gaps. An explicit zero counts. Current readings, daily reflections and incompatible definitions stay separate. Ongoing and approximate durations are excluded from exact averages. Before-and-after windows describe what was recorded. Trace makes no diagnosis, treatment recommendation or causal inference.
 
-The browser separates storage by origin and profile. Use one dedicated HTTPS hostname. Paths on the same host share an origin. An installed app can have different storage from a browser tab. See [installation, deployment and recovery](RELEASE.md).
+**Accessibility.** Large controls, visible focus, explicit answer states, labelled fields and text alternatives support keyboard and touch use. Numerical charts have summaries and chronological records. Browser checks include reduced motion and enlarged text. Physical devices and assistive technology remain part of acceptance.
 
-## Personalisation and compatibility
+## Install and protect your journal
 
-See the [Phase 3 analytics, backup and verification guide](PHASE3.md), [Phase 2 architecture, coverage and upgrade guide](PHASE2.md) and [earlier migration notes](PHASE1.md). This branch is for local testing with synthetic records. The production release checklist still describes 1.0.
+Open the approved HTTPS address online once. In a supported browser use Install or Add to Home Screen. Verify offline launch and local storage in the profile you intend to use. The production worker is disabled in development.
 
-## Local development
+**Back up before changing device, profile, address or version.** In More → Data and privacy, export full JSON and verify a private copy away from the device. Preview restoration in a clean compatible profile and compare records before relying on it. CSV and PDF are for review. Older versions may be unable to read the upgraded journal. See [safe recovery](RELEASE.md).
 
-Use Node 24 and npm. From a clean checkout run the following in PowerShell. On other platforms use `npm` in place of `npm.cmd`.
+Trace has no account, cloud journal or analytics service. Data belongs to the browser origin and profile. Site-data removal, storage eviction, device loss and private browsing can cause permanent loss. Installed apps can have separate storage. The journal and exports have no application-level encryption. Protect the device, backup files and print destination. A shared browser origin is unsuitable for sensitive information.
+
+## Development and testing
+
+Use Node 24, npm and installed Chrome. In a clean checkout with synthetic data only, run the following in PowerShell. Use npm instead of npm.cmd on other systems.
 
 ```powershell
 npm.cmd ci
 npm.cmd run dev
 ```
 
-Open the printed URL including `/TrackApp/`. Development mode does not register the production worker. Use a separate browser profile for testing. Stop running Vite processes before reinstalling dependencies on Windows.
+Open the printed URL including /TrackApp/. Stop local Vite processes before reinstalling dependencies on Windows.
 
-Trace uses React, JavaScript, CSS, Vite, Lucide, Dexie and Zod. Vitest, fake-indexeddb and Testing Library cover application behaviour. Playwright Core drives installed Chrome against production builds.
+```powershell
+npm.cmd test
+npm.cmd run lint
+npm.cmd audit
+npm.cmd audit --omit=dev
+npm.cmd run build
+node scripts/mobile.mjs
+node scripts/pwa.mjs
+npm.cmd run build:root
+node scripts/acceptance.mjs
+node scripts/tabs.mjs
+node scripts/analytics.mjs
+```
 
-See the [release checklist](RELEASE.md) for both hosting configurations and the [changelog](CHANGELOG.md) for Release 1.
+Vitest, Testing Library and fake-indexeddb cover statistical logic, forms and persistence. Playwright Core drives isolated Chrome profiles. axe-core is a development-only check. Each production build replaces dist. Run the [complete checklist](RELEASE.md) for both paths and the [upgrade fixtures](RC-REPORT.md) before release.
+
+## Performance and limits
+
+The 1.1 candidate passed 103 automated tests. The root build loads 149.61 kB of compressed JavaScript initially and 9.59 kB for Insights and reporting. With 7,195 synthetic records in desktop Chrome, median History, Insights and report preview times were 98, 128 and 48 ms respectively. See the [benchmark results](RC-REPORT.md) for the 30-day and five-year workloads.
+
+The browser still holds the full journal in memory. Dense points can overlap. Older timestamps can lack the original zone. Browser print pagination and storage behaviour vary. Desktop emulation does not establish performance on a phone.
+
+## Further reading
+
+[Current observations and migrations](PHASE1.md) · [Configurable tracking](PHASE2.md) · [Statistical methods](PHASE3.md) · [Interview guide](INTERVIEW.md) · [Changelog](CHANGELOG.md)

@@ -63,7 +63,7 @@ export default function InsightsPage({entries,now,preferences,open,appointment})
     setView(next);
     document.documentElement.scrollTop = 0;
   };
-  if (stats && view === 5) return <ReportPage stats={stats} appointment={appointment} initialOwner={owner || g?.owner || owners.keys().next().value}
+  if (stats && view === 5) return <ReportPage stats={stats} appointment={appointment} initialKey={g?.key} initialOwner={owner || g?.owner || owners.keys().next().value}
     close={() => change(0)}/>;
   return <div className="analysis-page">
     <h1>Insights</h1>

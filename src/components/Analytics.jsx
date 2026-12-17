@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { dayCount, display, pointTime, measureTitle, contexts, timeGroups, timeline, around, comparison, summarize } from "../data/analytics";
+import { shift, position, dayCount, display, pointTime, measureTitle, contexts, timeGroups, timeline, around, comparison, summarize } from "../data/analytics";
 import { formatMinutes } from "../data/records";
 import { types } from "../data/library";
 
@@ -18,8 +18,7 @@ function Plot({group:g,points,from,to}) {
   const high = fixed ? 10 : g.observations.max;
   // One SVG path avoids a DOM node per reading. No lines bridge gaps.
   const path = points.map(p => {
-    const fraction = p.time == null ? .5 : ((p.time-(p.offset ?? new Date(p.time).getTimezoneOffset())*60000)%86400000+86400000)%86400000/86400000;
-    const x = 6 + 288*(dayCount(from,p.day)-1+fraction)/dayCount(from,to);
+    const x = 6 + 288*position(p,from,to);
     const y = high === low ? 49 : 92-86*(p.number-low)/(high-low);
     return "M"+x.toFixed(2)+" "+y.toFixed(2)+"h.01";
   }).join("");
@@ -30,7 +29,9 @@ function Plot({group:g,points,from,to}) {
       <path d={path} stroke="#11685f" strokeWidth={points.length > 90 ? 3 : 7} strokeLinecap="round"/>
     </svg>
     <small>{display(g,low)}</small>
-    <div className="between"><small>{from}</small><small>{to}</small></div>
+    <div className="between"><small>{from}</small>
+      {dayCount(from,to) >= 5 && <small>{shift(from,Math.floor((dayCount(from,to)-1)/2))}</small>}
+      {from !== to && <small>{to}</small>}</div>
   </figure>;
 }
 
@@ -53,14 +54,14 @@ export function PointList({rows,group}) {
   </>;
 }
 
-export function Summary({group:g,from,to,print=false}) {
+export function Summary({group:g,from,to,print=false,detailed=true}) {
   const [daily,setDaily] = useState(false);
   const s = daily ? g.days : g.observations;
   const points = daily ? g.daily : g.points.filter(p => p.number != null);
   return <section className={print ? "result" : "card"}>
-    <small>{g.name} · {contexts[g.context]} · {types[g.q.type]} · Series {g.version}</small>
-    <h3>{g.q.label}</h3>
-    <p>{g.count} recorded · {g.coverage} of {dayCount(from,to)} days</p>
+    <small>{contexts[g.context]} · {types[g.q.type]}{g.version && " · "+g.version}</small>
+    <h3>{measureTitle(g)}</h3>
+    <p>{g.count} recorded · {g.coverage} of {dayCount(from,to)} day{from !== to && "s"}</p>
     {g.q.guide && <small>0 = {g.q.guide.minLabel} · 10 = {g.q.guide.maxLabel}</small>}
     {!print && !!g.q.guide?.descriptors.length && <details><summary>Recorded scale</summary>
       {g.q.guide.descriptors.map(d => <p key={d.value}>{d.value} · {d.label}</p>)}</details>}
@@ -71,10 +72,9 @@ export function Summary({group:g,from,to,print=false}) {
         <button aria-pressed={daily} onClick={() => setDaily(true)}>Daily means</button>
       </div>}
       <p>{daily ? "Each recorded day has equal weight" : "Each reading has equal weight"} · n = {s.n}</p>
-      {print && <p>Average {g.name.toLowerCase()} {display(g,s.mean)} · n = {s.n}</p>}
       <Values g={g} s={s}/>
       {print && g.days.n !== g.observations.n && <small>Day-weighted mean {display(g,g.days.mean)} · n = {g.days.n} days</small>}
-      <Plot group={g} points={points} from={from} to={to}/>
+      {detailed && <Plot group={g} points={points} from={from} to={to}/>}
       {s.n < 2 && <small>A single value cannot show change over time.</small>}
     </>}
     {g.numeric && !s.n && <p>No numerical readings in this range.</p>}
@@ -118,7 +118,7 @@ export function Times({group:g}) {
   </section>;
 }
 
-export function EpisodeSummary({stats:s,locations=true,includeOngoing=true}) {
+export function EpisodeSummary({stats:s,locations=true,includeOngoing=true,concise=false}) {
   return <>
     <div className="metrics">{[["Overlapping",s.all.length],["Started in range",s.starts.length],
       ["Completed",s.completed.length],...(includeOngoing ? [["Still ongoing",s.ongoing.length]] : [])].map(([label,n]) =>
@@ -129,10 +129,10 @@ export function EpisodeSummary({stats:s,locations=true,includeOngoing=true}) {
     {s.exact.n ? <>
       <p>Median {formatMinutes(s.exact.median)} · mean {formatMinutes(s.exact.mean)}</p>
       <p>Range {formatMinutes(s.exact.min)} – {formatMinutes(s.exact.max)}</p>
-      <Bars rows={s.bins}/>
+      {!concise && <Bars rows={s.bins}/>}
     </> : <p>No exact completed durations.</p>}
     <small>Whole episodes, including time outside this range. Estimates, ongoing and unknown durations are excluded.</small>
-    {!!s.frequency.length && <><h3>Recorded starts</h3><Bars rows={s.frequency}/></>}
+    {!concise && !!s.frequency.length && <><h3>Recorded starts</h3><Bars rows={s.frequency}/></>}
     {locations && !!s.locations.length && <><h3>Recorded locations</h3><Bars rows={s.locations}/></>}
   </>;
 }

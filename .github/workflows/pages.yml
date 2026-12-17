@@ -1,7 +1,7 @@
 name: Verify Trace and optionally publish GitHub Pages
 on:
   push:
-    branches: [main, release/mobile-v1]
+    branches: [main, release/mobile-v1, release/personalised-v1.1]
   pull_request:
     branches: [main]
   workflow_dispatch:
@@ -30,6 +30,10 @@ jobs:
       - run: npm run build:root
       - run: node scripts/mobile.mjs --root
       - run: node scripts/pwa.mjs --root
+      - run: node scripts/personalised.mjs
+      - run: node scripts/analytics.mjs
+      - run: node scripts/tabs.mjs
+      - run: node scripts/acceptance.mjs
       - run: npm run build
       - run: node scripts/mobile.mjs
       - run: node scripts/pwa.mjs

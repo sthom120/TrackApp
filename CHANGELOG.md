@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.0-rc.1 · Local release candidate
+
+- Added repeatable current check-ins, optional daily reflections and episodes with updates, uncertain onset and duration handling.
+- Added a configurable symptom library, optional profiles, measurement versions, archived history and hours-and-minutes entry.
+- Added separate reading and daily summaries, time labels, categorical counts, timelines and local appointment reports.
+- Refined A4 print styles with concise and chart views, selection-specific coverage, opt-in questions and per-line exclusions. Saved questions and notes stay in full JSON exports.
+- Protected edits from stale draft writes and deletions, added blocked-upgrade guidance, limited initial History rendering to 30 entries and improved keyboard focus and mobile controls.
+- Kept Dexie schema 5 and JSON format 4. Trace 1.0 upgrades from schema 4. Formats 1 through 4 remain readable. Back up before updating. See [release and recovery](RELEASE.md).
+- Added development-only accessibility automation and patched the transitive development dependency semver. No production dependency or hosting change.
+
 ## 1.0.0 — Release candidate
 
 ### Journal and mobile experience

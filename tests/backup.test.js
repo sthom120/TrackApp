@@ -121,3 +121,9 @@ it("restores date-only markers and question drafts once and rejects inconsistent
   Object.assign(data.data.symptomEvents[0],{offsetMinutes:0,localDay:"2000-01-01"});
   rejects();
 });
+
+it("explains unsupported future formats and rejects appointment ID collisions", () => {
+  expect(() => parseBackup(JSON.stringify({...file,version:99}))).toThrow(/newer version/);
+  file.data.drafts[0].id = "appointment-questions";
+  expect(() => parseBackup(JSON.stringify(file))).toThrow(/Reserved draft/);
+});

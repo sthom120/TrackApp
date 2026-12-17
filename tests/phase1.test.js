@@ -2,7 +2,7 @@ import Dexie from "dexie";
 import { afterEach, it, expect } from "vitest";
 import { additions, dailyQuestions } from "../src/data/dailyQuestions";
 import { dailyChanges, duration, eventInstant } from "../src/data/records";
-import { db, createDatabase, deleteRecord, readRecords, saveDailyLog, saveObservation,
+import { updateDraft, saveQuestions, db, createDatabase, deleteRecord, readRecords, saveDailyLog, saveObservation,
   saveSymptomEvent, seedDailyQuestionsIfNeeded } from "../src/data/traceDb";
 import { createBackup, parseBackup, recordsCsv, restore } from "../src/data/backup";
 import { insights } from "../src/data/insights";
@@ -111,4 +111,35 @@ it("restores linked episodes, updates, snapshots and incomplete edits into a fre
     file.data.observations[0].answers["now-stiffness"] = 11;
     expect(() => parseBackup(JSON.stringify(file))).toThrow();
   } finally { await fresh.delete(); }
+});
+
+it("blocks stale replacement or deletion of questions from another tab", async () => {
+  await saveQuestions("","Draft");
+  await saveQuestions("Draft","Revised");
+  await expect(saveQuestions("Draft","")).rejects.toThrow(/another tab/);
+  await expect(saveQuestions("Draft","Stale")).rejects.toThrow(/another tab/);
+  expect((await db.drafts.get("appointment-questions")).text).toBe("Revised");
+});
+
+it("prevents deletion from stranding an unfinished edit", async () => {
+  const original = await saveObservation(null,stiffness);
+  await db.drafts.put({type:"current",id:"work",original});
+  await expect(deleteRecord(original)).rejects.toThrow(/unfinished edit/);
+  expect(await db.observations.count()).toBe(1);
+  expect(await db.drafts.count()).toBe(1);
+});
+
+it("checks resumed drafts against other tabs on autosave, discard and submit", async () => {
+  const first={id:"shared"};
+  const row={id:first.id,type:"current",changes:{}};
+  await updateDraft(first,row);
+  const other={...first};
+  await updateDraft(first,{...row,changes:{"now-stiffness":4}});
+  await expect(updateDraft(other,row)).rejects.toThrow(/another tab/);
+  await expect(updateDraft(other)).rejects.toThrow(/another tab/);
+  await expect(saveObservation(null,stiffness,other)).rejects.toThrow(/another tab/);
+  expect(await db.observations.count()).toBe(0);
+  await saveObservation(null,stiffness,first);
+  expect(await db.drafts.count()).toBe(0);
+  await expect(updateDraft(other,row)).rejects.toThrow(/another tab/);
 });

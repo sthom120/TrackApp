@@ -1,5 +1,5 @@
 import { it,expect } from "vitest";
-import { around, comparison, dayCount, episodeStats, prepare, rangeSummary, reportData,
+import { position, around, comparison, dayCount, episodeStats, prepare, rangeSummary, reportData,
   shift, statistics, timeGroups, timeline, weighted } from "../src/data/analytics";
 import { canonicalMinutes, duration, formatMinutes } from "../src/data/records";
 import { revise } from "../src/data/library";
@@ -116,4 +116,19 @@ it("redacts private fields from selected treatments and episodes and can exclude
   expect(out.episodes.all).toHaveLength(1);
   expect(out.treatments).toHaveLength(1);
   expect(JSON.stringify(out)).not.toContain("private");
+});
+
+it("positions points by elapsed calendar columns and recorded wall time", () => {
+  expect(position({day:a},a,"2024-01-10")).toBeCloseTo(.05);
+  expect(position({day:"2024-01-09"},a,"2024-01-10")).toBeCloseTo(.85);
+  expect(position({day:b,time:Date.parse(a+"T20:00Z"),offset:-600},a,c)).toBeCloseTo(1.25/3);
+  expect(position({day:b,time:Date.parse(b+"T08:00Z"),offset:-600},a,c)).toBeCloseTo(1.75/3);
+});
+
+it("counts days across only selected answers and distinguishes same-title definitions", () => {
+  const s = summary([now(a,"1"),now(c,"4"),now(b,"3",{...q,id:"different"})]);
+  const result = reportData(s,{owners:["focus"],keys:[s.groups[0].key],contexts:["current"],notes:[],treatments:[],scores:true});
+  expect(result.observations).toBe(2);
+  expect(result.coverage).toBe(2);
+  expect(s.groups[0].version).not.toBe(s.groups[1].version);
 });

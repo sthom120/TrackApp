@@ -1,6 +1,6 @@
 import { Zap, BatteryLow, PersonStanding, Hand, Utensils, Orbit, Brain, Plus,
   Pill, ChevronRight, ArrowRight, ClipboardCheck, Clock3, Star, NotebookPen } from "lucide-react";
-import { localDate, localTime, formatMinutes } from "../data/records";
+import { localDate, recordedClock, formatMinutes } from "../data/records";
 import { useWrite } from "../useWrite";
 import { entryDay, resolveSymptom } from "../data/traceDb";
 import { BackupReminder } from "../components/DataPrivacy";
@@ -15,7 +15,7 @@ export default function TodayPage({ library, questions, entries, preferences, no
   const checks = today.filter(e => e.type === "current");
   const ongoing = entries.filter(e => e.type === "symptom-event" && e.ongoing);
   const write = useWrite();
-  const clock = e => localTime(new Date(e.observedAt ?? e.startedAt));
+  const clock = recordedClock;
   const { favourites } = preferences;
   function scores(e) {
     const preferred = key => Number(favourites.includes(e.snapshots[key]?.symptomName));

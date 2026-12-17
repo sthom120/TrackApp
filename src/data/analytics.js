@@ -1,5 +1,5 @@
 import { formatMinutes, localTime, answered, duration, localDate, symptomKey } from "./records";
-import { additions, dailyQuestions } from "./dailyQuestions";
+import { additions, dailyQuestions, observationLabels } from "./dailyQuestions";
 import { libraryFor, numeric, semanticKey } from "./library";
 import { entryDay } from "./traceDb";
 
@@ -10,6 +10,15 @@ export const dayCount = (from,to) => (Date.parse(to)-Date.parse(from))/dayMs + 1
 export const shift = (day,offset) => new Date(Date.parse(day)+offset*dayMs).toISOString().slice(0,10);
 export const inRange = (day,from,to) => day >= from && day <= to;
 export const eventKey = e => e.symptomId ?? symptomKey(e.symptomName);
+// Date-only values sit at the centre of a calendar column. Never spread
+// sparse observations evenly by array index.
+export function position(point,from,to) {
+  const {time,offset} = point;
+  const local = time == null ? null : time-(offset ?? new Date(time).getTimezoneOffset())*60000;
+  const fraction = local == null ? .5 : ((local%dayMs+dayMs)%dayMs)/dayMs;
+  return (dayCount(from,point.day)-1+fraction)/dayCount(from,to);
+}
+
 const chronological = (a,b) => a.day.localeCompare(b.day) || (a.time ?? -Infinity) - (b.time ?? -Infinity);
 export const rounded = n => Number(n.toFixed(2));
 export function display(g,n) {
@@ -20,7 +29,7 @@ export function display(g,n) {
 export const pointTime = p => p.time == null ? "" : p.offset == null ? localTime(new Date(p.time)) :
   new Date(p.time-p.offset*60000).toISOString().slice(11,16);
 export const measureTitle = g => g.name && g.name !== g.q.label ? g.name+" · "+g.q.label : g.q.label;
-export const description = g => [contexts[g.context],measureTitle(g),g.q.unit,"Series "+g.version].filter(Boolean).join(" · ");
+export const description = g => [contexts[g.context],measureTitle(g),g.q.unit,g.version].filter(Boolean).join(" · ");
 const byDay = points => new Set(points.map(p => p.day)).size;
 
 export function statistics(values) {
@@ -79,7 +88,7 @@ export function timeGroups(points) {
     if (!groups.has(label)) groups.set(label,[]);
     groups.get(label).push(p);
   }
-  return ["On waking","Morning","Afternoon","Evening","Other","Unlabelled"].filter(l => groups.has(l)).map(label => {
+  return [...observationLabels,"Unlabelled"].filter(l => groups.has(l)).map(label => {
     const rows = groups.get(label);
     return {label,count:rows.length,...weighted(rows)};
   });
@@ -111,7 +120,7 @@ export function prepare(entries) {
     for (const [id,value] of Object.entries(record.answers ?? {})) {
       const saved = record.snapshots?.[id];
       const base = standard.get(id);
-      const q = saved?.symptomId ? saved : {...(saved ?? (base ? {...base,label:id} : {id,type:"text",label:id})),
+      const q = saved?.symptomId ? saved : {...(saved ?? (base ? {...base,label:base.symptomName ?? base.symptomId ?? "Earlier question"} : {id,type:"text",label:"Earlier response"})),
         symptomId:base?.symptomId,symptomName:base?.symptomName};
       add(q,value,context,row);
     }
@@ -151,11 +160,19 @@ export function prepare(entries) {
       if (u.record.note) notes.push({id:JSON.stringify(["update",u.id]),owner,name:e.symptomName,day:u.day,text:u.record.note,update:true});
     }
   }
-  let ordinal = 0;
+  const versions = new Map();
   for (const group of groups.values()) {
     group.points.sort(chronological);
-    group.version = ++ordinal;
+    const family = JSON.stringify([group.owner,group.context,group.q.label]);
+    if (!versions.has(family)) versions.set(family,[]);
+    versions.get(family).push(group);
     if (group.q.type === "text") group.points.forEach(p => notes.push({id:JSON.stringify(["note",group.key,p.id]),owner:group.owner,name:group.q.label,text:p.value,day:p.day,context:group.context}));
+  }
+  for (const family of versions.values()) {
+    family.sort((a,b) => chronological(a.points[0],b.points[0]) || a.key.localeCompare(b.key));
+    family.forEach((g,i) => {
+      g.version = family.length > 1 ? "Version "+(i+1)+" · first recorded "+g.points[0].day : "";
+    });
   }
   const sorted = rows.sort(chronological);
   return {rows:sorted,first:sorted[0]?.day,groups:[...groups.values()],episodes:episodes.sort(chronological),
@@ -214,7 +231,9 @@ export function reportData(summary,selection) {
       id:r.id,symptomName:r.symptomName,startedAt:r.startedAt,endedAt:r.endedAt,ongoing:r.ongoing,
       ...(selection.locations && {location:r.location,sites:r.sites}),
     }}));
-  return {groups:chosen, episodes:episodes ? episodeStats(selectedEpisodes,summary.from,summary.to) : null,
+  const coverage = byDay(chosen.flatMap(g => g.points));
+  const observations = chosen.reduce((n,g) => n+g.count,0);
+  return {groups:chosen, coverage, observations, episodes:episodes ? episodeStats(selectedEpisodes,summary.from,summary.to) : null,
     ongoing:ongoing ? selectedEpisodes.filter(e => e.record.ongoing) : [],
     treatments:summary.treatments.filter(t => treatments.includes(t.id))
       .map(({id,day,record:r}) => ({id,day,record:{name:r.name,action:r.action,dose:r.dose}})),

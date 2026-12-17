@@ -1,8 +1,10 @@
 // @vitest-environment jsdom
-import { it, expect } from "vitest";
-import { render, fireEvent, within } from "@testing-library/react";
+import { it, expect, afterEach } from "vitest";
+import { cleanup, render, fireEvent, within } from "@testing-library/react";
 import { insights, windowStart } from "../src/data/insights";
 import ReportPage from "../src/pages/ReportPage";
+
+afterEach(cleanup);
 
 const daily = (date, answers, legacy = false) => ({ type: "daily", date, answers, legacy });
 const stats = insights([
@@ -37,13 +39,15 @@ it("previews only selected sections, questions and symptom notes", () => {
   fireEvent.click(view.getByLabelText(/Optional note/));
   fireEvent.change(view.getByLabelText("Questions or concerns"), { target: { value: "My question" } });
   expect(report.getByText(/Optional note/)).toBeTruthy();
+  expect(report.queryByText("My question")).toBeNull();
+  fireEvent.click(view.getByLabelText("Print these questions"));
   expect(report.getByText("My question")).toBeTruthy();
   fireEvent.click(view.getByLabelText("Check-ins and scores"));
   expect(report.queryByText(/Average pain/)).toBeNull();
   fireEvent.click(view.getByLabelText("Symptoms and locations"));
   expect(report.queryByText(/Optional note/)).toBeNull();
   fireEvent.click(view.getByLabelText("Detailed records"));
-  expect(report.getByText("morning-stiffness")).toBeTruthy();
+  expect(report.getByRole("heading",{name:/stiffness/i})).toBeTruthy();
   expect(report.queryByText("pain-severity")).toBeNull();
 });
 
@@ -56,8 +60,20 @@ it("reports current scores separately and includes episodes carried in from earl
   ],"2021-01-01","2021-01-01");
   const view = render(<ReportPage stats={result}/>);
   const output = view.container.querySelector("article").textContent;
-  expect(output).toContain("Average pain 0.0/10 · n = 1");
-  expect(output).toContain("Average pain 9.0/10 · n = 1");
+  expect(output).toContain("Mean0.0/10");
+  expect(output).toContain("Mean9.0/10");
   expect(output).toContain("Overlapping from earlier dates (2)");
   expect(output).toContain("Still ongoing today among these episodes (1)");
+});
+
+it("requires renewed consent and supports individual appointment questions", () => {
+  const view = render(<ReportPage stats={stats} appointment={{text:"One\nTwo"}}/>);
+  const report = within(view.getByRole("article"));
+  expect(report.queryByText(/One/)).toBeNull();
+  fireEvent.click(view.getByLabelText("Print these questions"));
+  fireEvent.click(view.getByLabelText("Two"));
+  expect(report.getByText("One")).toBeTruthy();
+  expect(report.queryByText("Two")).toBeNull();
+  fireEvent.change(view.getByLabelText("Questions or concerns"),{target:{value:"Private change"}});
+  expect(report.queryByText("Private change")).toBeNull();
 });

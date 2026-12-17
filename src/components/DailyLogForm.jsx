@@ -7,7 +7,7 @@ import { dailyChanges, eventInstant, localTime, localDate, snapshot, visibleQues
 import { useWrite } from "../useWrite";
 
 export default function DailyLogForm({ questions, entries, now, editing, onDone,
-  session, persist, preferences, prefer }) {
+  session, draftGuard, persist, preferences, prefer }) {
   const current = session?.type === "current";
   const [instant] = useState(() => session?.initialAt ? new Date(session.initialAt) : editing?.observedAt ? new Date(editing.observedAt) : now);
   const [expanded,setExpanded] = useState(false);
@@ -87,7 +87,7 @@ export default function DailyLogForm({ questions, entries, now, editing, onDone,
       const saved = current ? await saveObservation(record, {
         ...fields, label, observedAt: date === localDate(instant) && time === localTime(instant)
           ? instant.toISOString() : eventInstant(date, time),
-      }, session.id, remainder, link?.id) : await saveDailyLog(record, { date, ...fields }, session?.id, remainder);
+      }, draftGuard?.current ?? session.id, remainder, link?.id) : await saveDailyLog(record, { date, ...fields }, draftGuard?.current ?? session?.id, remainder);
       setDraft(remainder ? { ...remainder, original: saved } : null);
       if (!remainder) onDone?.(saved);
     }, remainder ? "Visible answers saved. Hidden changes remain in drafts." : "Entry saved.");
