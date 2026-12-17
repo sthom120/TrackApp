@@ -2,6 +2,7 @@
 
 ## 1.1.0-rc.1 · Release candidate
 
+- Applied exact duration bounds to linked check-ins and updates on save and restore. Episode deletion now warns before unlinking check-ins atomically and protects unfinished edits. Backup validation rejects missing episodes. A selected symptom can no longer pass its measurements to an unrelated name.
 - Handover checks added the local report generation date, preserved scale endpoints for older scale IDs and kept individual episode dates behind Detailed records. The separate Android test harness labels the test installation before building its offline cache.
 
 - Added repeatable current check-ins, optional daily reflections and episodes with updates, uncertain onset and duration handling.

@@ -5,7 +5,8 @@ import App from "../src/App";
 import DailyLogForm from "../src/components/DailyLogForm";
 import QuickSymptomLogForm from "../src/components/QuickSymptomLogForm";
 import RecordDetails from "../src/components/RecordDetails";
-import { dailyQuestions } from "../src/data/dailyQuestions";
+import DataPrivacy from "../src/components/DataPrivacy";
+import { additions, dailyQuestions } from "../src/data/dailyQuestions";
 import { dailyChanges } from "../src/data/records";
 import * as storage from "../src/data/traceDb";
 
@@ -377,4 +378,88 @@ it("saves split hours and minutes and exports after removing the exact onset", a
   await storage.db.dailyQuestions.bulkPut(dailyQuestions);
   const file = parseBackup(JSON.stringify(await createBackup()));
   expect(file.data.symptomEvents[0].offsetMinutes).toBeUndefined();
+});
+
+it("cannot relabel a Pain shortcut as Fatigue under the Pain identity", async () => {
+  render(<App/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Pain"}));
+  change(screen.getByLabelText(/What happened/),"Fatigue");
+  click("Save symptom event");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/belongs to Pain/);
+  expect(await storage.db.symptomEvents.count()).toBe(0);
+  change(screen.getByLabelText(/What happened/)," PAIN ");
+  click("Save symptom event");
+  await screen.findByText("Changes saved.");
+  expect(await storage.db.symptomEvents.toArray()).toMatchObject([
+    {symptomName:"PAIN",symptomId:"pain",severityGuide:{name:"Pain"}},
+  ]);
+});
+
+it("uses the library identity through a display rename without replacing an episode's guide", async () => {
+  const guide={name:"Earlier",minLabel:"Easy",maxLabel:"Hard",descriptors:[]};
+  const editing=await storage.saveSymptomEvent(null,{symptomName:"Old name",symptomId:"stable-id",severityGuide:guide,
+    startedAt:"2021-01-01T00:00Z",severity:4});
+  render(<QuickSymptomLogForm now={now} editing={editing} library={[{id:"stable-id",name:"Revised name"}]}/>);
+  change(screen.getByLabelText(/What happened/),"Different symptom");
+  click("Update symptom event");
+  await screen.findByRole("alert");
+  expect(await storage.db.symptomEvents.get(editing.id)).toEqual(editing);
+  change(screen.getByLabelText(/What happened/),"Revised name");
+  click("Update symptom event");
+  await screen.findByText("Symptom event saved.");
+  expect(await storage.db.symptomEvents.get(editing.id)).toMatchObject({
+    symptomId:"stable-id",symptomName:"Revised name",severityGuide:guide,severity:4,
+  });
+});
+
+it("keeps new free-text symptoms under their own identity", async () => {
+  render(<App/>);
+  fireEvent.click(await screen.findByRole("button",{name:"Other symptoms"}));
+  change(screen.getByLabelText(/What happened/),"Example feeling");
+  click("Save symptom event");
+  await screen.findByText("Changes saved.");
+  const [example]=await storage.db.symptomEvents.toArray();
+  expect(example.symptomId).toBe("example feeling");
+  expect(example.severityGuide).toBeUndefined();
+  expect(example.eventQuestions).toEqual([]);
+});
+
+async function linkedCheckIn() {
+  await storage.seedDailyQuestionsIfNeeded();
+  return storage.saveObservation(null, {
+    observedAt:"2021-03-03T07:15:00.000Z", label:"On waking",
+    ...dailyChanges(null,additions,{"now-stiffness":4}),
+  }, undefined, null, "now-stiffness");
+}
+
+it("explains deletion, allows cancellation and keeps the check-in in History", async () => {
+  const original = await linkedCheckIn();
+  const confirm = vi.spyOn(window,"confirm").mockReturnValueOnce(false).mockReturnValueOnce(true);
+  render(<App/>);
+  fireEvent.click(await screen.findByRole("button",{name:"History"}));
+  const episode = (await screen.findByRole("heading",{name:"Stiffness"})).closest("article");
+  const remove = within(episode).getByRole("button",{name:"Delete"});
+  fireEvent.click(remove);
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("Linked check-ins will be kept and unlinked"));
+  expect(await storage.db.observations.get(original.id)).toEqual(original);
+  fireEvent.click(remove);
+  await screen.findByText("Entry deleted.");
+  await waitFor(() => expect(screen.queryByText(/Linked episode/)).toBeNull());
+  expect(screen.getByRole("heading",{name:/Current check-in/})).toBeTruthy();
+  expect((await storage.db.observations.get(original.id)).eventId).toBeNull();
+});
+
+it("offers recovery for an older orphan without confirming a restorable backup", async () => {
+  const original = await linkedCheckIn();
+  await storage.db.symptomEvents.clear();
+  const confirm = vi.spyOn(window,"confirm").mockReturnValue(true);
+  const download = vi.spyOn(HTMLAnchorElement.prototype,"click").mockImplementation(() => {});
+  render(<DataPrivacy entries={[]} preferences={{}}/>);
+  fireEvent.click(screen.getByText("Data and privacy"));
+  click("Export full JSON backup");
+  expect((await screen.findByRole("alert")).textContent).toMatch(/missing episode.*cannot be restored/);
+  expect(confirm).toHaveBeenCalledWith(expect.stringContaining("for recovery"));
+  expect(download).toHaveBeenCalledOnce();
+  expect(screen.queryByText("I saved the JSON file")).toBeNull();
+  expect(await storage.db.observations.get(original.id)).toEqual(original);
 });

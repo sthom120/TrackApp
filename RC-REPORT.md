@@ -2,9 +2,18 @@
 
 **Release status — pending owner acceptance.** This review started from 54668cd on release/personalised-v1.1. Live storage, the Cloudflare dashboard and production credentials were outside the test environment. No publication was performed.
 
+## Independent review corrections
+
+Seven regression cases failed on 40c126d before code changes. The corrected suite passes 122 tests, including the original 105. Database schema 5 and backup format 4 are unchanged.
+
+- A 07:00 episode with a 07:15 update or check-in accepted a five-minute duration on save and import. Explicit end times already constrained edits. Exact elapsed durations now constrain saves and restores too, including later edits to a check-in. An observation exactly at the end is allowed. Estimated or missing timing does not generate a precise end timestamp.
+- Deletion kept check-ins but left their episode IDs behind. History now explains that updates are removed and check-ins are kept. One transaction clears links, advances check-in revisions and deletes the episode. Existing episode draft and revision checks now also protect linked edits. Rollback and snapshot preservation are covered.
+- Restore already skipped check-ins with conflicting parent records. It now rejects missing parents and contradictory episode times before writing. Older journals with these problems can still export the original JSON for recovery with a warning. Keep the original secure. The data needs correction before import.
+- Typing Fatigue over Pain saved a Pain identifier. The form now requires a separate entry for a different symptom. Case and spacing edits and registered display renames retain historical measurement definitions. Free-text symptoms can still be created. Existing records are never reclassified by guessing from the name.
+
 ## Final handover verification
 
-The final check started from 130c983. The Phase 4 results below are the original baseline. The candidate now passes 105 tests, including two additional report regressions. Both production paths, offline operation, upgrade and restore checks, lint and both audits passed again locally. Root JavaScript is 149.61 kB gzip plus 9.67 kB for Insights. The six synthetic PDFs retained their page counts. Their extracted text was checked for the generation date and excluded sample content.
+The final check started from 130c983. The Phase 4 results below are the original baseline. That candidate passed 105 tests, including two additional report regressions. Both production paths, offline operation, upgrade and restore checks, lint and both audits passed again locally. Root JavaScript is 149.61 kB gzip plus 9.67 kB for Insights. The six synthetic PDFs retained their page counts. Their extracted text was checked for the generation date and excluded sample content.
 
 Reports resolve original endpoint descriptions before using a recognised built-in scale ID. Unknown anchors are explicitly labelled. Individual episode dates require Detailed records. The concise default and in-session choices are preserved. The existing settings model stores appointment question drafts but contains no saved format or disclosure flags. Reopening requires fresh consent.
 

@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { defaults, libraryFor, numeric, profiles, semanticKey, special, types, validateValue } from "./library";
-import { duration, symptomKey } from "./records";
+import { EpisodeIntegrityError, checkEpisodeTimes, duration, symptomKey } from "./records";
 import { additions, observationLabels, dailyQuestions } from "./dailyQuestions";
 import { db, entryDay } from "./traceDb";
 
@@ -131,7 +131,15 @@ function validate(file) {
     if (days.has(log.date)) throw new Error("Duplicate check-in date.");
     days.add(log.date);
   }
+  const episodes = new Map(file.data.symptomEvents.map(event => [event.id,event]));
+  for (const observation of file.data.observations) {
+    if (!observation.eventId) continue;
+    const event = episodes.get(observation.eventId);
+    if (!event) throw new EpisodeIntegrityError("A check-in refers to a missing episode.");
+    checkEpisodeTimes(event,[observation]);
+  }
   for (const event of file.data.symptomEvents) {
+    checkEpisodeTimes(event,event.updates ?? []);
     if (event.action === "Marker") throw new Error("Invalid marker type.");
     if (event.endDay && !event.endedAt && (event.minutes == null || !event.startedAt)) throw new Error("Invalid episode end date.");
     if (event.eventQuestions?.some(q => q.symptomId !== event.symptomId)) {

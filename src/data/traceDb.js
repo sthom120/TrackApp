@@ -1,7 +1,7 @@
 import { eventConfig, libraryFor, semanticKey } from "./library";
 import Dexie from "dexie";
 import { additions, dailyQuestions } from "./dailyQuestions";
-import { answered, symptomKey, snapshot, localDate, newId } from "./records";
+import { checkEpisodeTimes, answered, symptomKey, snapshot, localDate, newId } from "./records";
 
 const oldLabel = "How was your energy today?";
 
@@ -104,8 +104,11 @@ async function checkDraft(guard) {
 }
 
 export function updateDraft(guard,next) {
-  return db.transaction("rw",db.drafts,async () => {
+  const source = next?.original && {current:db.observations,"symptom-event":db.symptomEvents}[next.type];
+  return db.transaction("rw",source ? [db.drafts,source] : [db.drafts],async () => {
     await checkDraft(guard);
+    // A tab may have opened an editor before the unlink, without typing yet.
+    if (source) await checkRevision(source,next.original);
     if (next) await db.drafts.put(next);
     else await db.drafts.delete(guard.id);
     guard.expected = next;
@@ -197,9 +200,8 @@ export function saveObservation(previous, fields, draftId, remainder, ongoingId)
     }
     if (eventId) {
       const event = await db.symptomEvents.get(eventId);
-      if (event && (Date.parse(event.startedAt) > at || Date.parse(event.endedAt) < at)) {
-        throw new Error("Observation falls outside the episode. Check its times.");
-      }
+      if (!event) throw new Error("The linked episode was deleted. Reopen this check-in from History.");
+      checkEpisodeTimes(event,[fields]);
     }
     return write(db.observations, previous, { ...fields, eventId }, "current", draftId, remainder);
   });
@@ -212,12 +214,11 @@ export function saveSymptomEvent(previous, fields, draftId) {
   if (record.minutes != null && (!Number.isFinite(record.minutes) || record.minutes < 0 ||
       record.ongoing || record.endedAt)) throw new Error("Check the duration.");
   return db.transaction("rw", db.symptomEvents, db.observations, db.drafts, async () => {
-    if (previous) {
-      const links = await db.observations.where("eventId").equals(previous.id).toArray();
-      if ([...links, ...(record.updates ?? [])].some(u => Date.parse(u.observedAt) < Date.parse(record.startedAt) ||
-        Date.parse(u.observedAt) > Date.parse(record.endedAt))) {
-        throw new Error("Check the episode times. They must include its observations and updates.");
-      }
+    const links = previous ? await db.observations.where("eventId").equals(previous.id).toArray() : [];
+    checkEpisodeTimes(record,[...links,...(record.updates ?? [])]);
+    if (previous && (previous.symptomId || links.length || previous.updates?.length) &&
+        (previous.symptomId ?? symptomKey(previous.symptomName)) !== (record.symptomId ?? symptomKey(record.symptomName))) {
+      throw new Error("An existing episode cannot be moved to a different symptom.");
     }
     return write(db.symptomEvents, previous, fields, "symptom-event", draftId);
   });
@@ -238,10 +239,25 @@ export function resolveSymptom(event) {
 
 export function deleteRecord(record) {
   const table = { current: db.observations, daily: db.dailyLogs, treatment: db.treatments, "symptom-event": db.symptomEvents }[record.type];
-  return db.transaction("rw", table, db.drafts, async () => {
+  const episode = record.type === "symptom-event";
+  const stores = episode ? [table,db.drafts,db.observations] : [table,db.drafts];
+  return db.transaction("rw", stores, async () => {
     await checkRevision(table, record);
     if (await db.drafts.filter(d => d.type === record.type && d.original?.id === record.id).count()) {
       throw new Error("Resume or discard the unfinished edit before deleting this entry.");
+    }
+    if (episode) {
+      const links = db.observations.where("eventId").equals(record.id);
+      const ids = new Set(await links.primaryKeys());
+      if (ids.size && await db.drafts.filter(d => d.type === "current" && ids.has(d.original?.id)).count()) {
+        throw new Error("Resume or discard the unfinished linked check-in edit before deleting this episode.");
+      }
+      const now = new Date().toISOString();
+      await links.modify(row => {
+        row.eventId = null;
+        row.updatedAt = now;
+        row.revision = (row.revision ?? 0) + 1;
+      });
     }
     await table.delete(record.id);
   });

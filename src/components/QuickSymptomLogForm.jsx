@@ -69,13 +69,21 @@ function Details({ fields, change }) {
   </>;
 }
 
-export default function QuickSymptomLogForm({ now, editing, session, draftGuard, persist, onDone, entries = [] }) {
+export default function QuickSymptomLogForm({ now, editing, session, draftGuard, persist, onDone, entries = [], library = [] }) {
   const write = useWrite();
   const treatment = session?.type === "treatment";
   const [draft, setDraft] = useState(() => initialFields(session, editing, now));
   const updating = editing?.ongoing && !draft.details;
   const marker = treatment && draft.action === "Marker";
-  const guide = draft.eventGuide ?? symptomGuide(draft.symptomId ?? symptomKey(draft.symptomName));
+  const item = library.find(s => s.id === draft.symptomId);
+  const other = !editing && draft.symptomId === "other symptoms" &&
+    !draft.eventQuestions.length && !draft.eventGuide;
+  const typedKey = symptomKey(draft.symptomName ?? "");
+  const symptomId = other ? typedKey : draft.symptomId ?? typedKey;
+  const guide = draft.eventGuide ?? symptomGuide(symptomId);
+  const bound = !other && (draft.symptomId || draft.eventGuide || draft.eventQuestions.length || editing?.updates?.length);
+  const originalName = editing?.symptomName ?? item?.name ?? session?.symptomName;
+  const matchesName = name => name && symptomKey(name).replace(/\s+/g," ") === typedKey.replace(/\s+/g," ");
   const names = [...new Set(entries.filter(e => e.type === "treatment" && (e.action === "Marker") === marker).map(e => e.name))];
 
   function change(key, value) {
@@ -104,6 +112,15 @@ export default function QuickSymptomLogForm({ now, editing, session, draftGuard,
         saved = await saveTreatment(editing, { name: name.trim(), dose:marker ? "" : dose, action, startedAt, comments, ...(marker && {markerDate:date}) }, draftGuard?.current ?? session.id);
       } else {
         if (!symptomName.trim()) throw new Error("Enter a symptom or event name.");
+        // A name field must never transfer existing scores, answers or updates
+        // to a different measurement definition. Library renames keep the ID.
+        if (bound && !matchesName(originalName) && !matchesName(item?.name)) {
+          throw new Error("This entry belongs to "+originalName+". Start a separate entry for a different symptom.");
+        }
+        if (!bound && !matchesName(editing?.symptomName) && library.some(s =>
+          s.id !== "other symptoms" && (s.id === typedKey || matchesName(s.name)))) {
+          throw new Error("Choose this symptom from the tracking library to use its own scale and questions.");
+        }
         const end = editing?.endedAt && new Date(editing.endedAt);
         const unchangedEnd = end && endDate === localDate(end) && endTime === localTime(end);
         const endedAt = ongoing || !endTime ? null :
@@ -120,7 +137,7 @@ export default function QuickSymptomLogForm({ now, editing, session, draftGuard,
         }
         saved = await saveSymptomEvent(editing, {
           ...(updating ? {} : extra), eventQuestions:draft.eventQuestions, hideSeverity:draft.hideSeverity,
-          severityGuide: guide, symptomId: !editing && draft.symptomId === "other symptoms" && !draft.eventQuestions.length ? symptomKey(symptomName) : draft.symptomId ?? symptomKey(symptomName), updates,
+          severityGuide: guide, symptomId, updates,
           observedDate: startedAt ? null : date, approxStart: draft.startMode === "approximate",
           minutes, approxDuration: minutes != null && draft.approxDuration,
           symptomName: symptomName.trim(), startedAt, severity, location, sites,

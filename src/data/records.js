@@ -60,6 +60,26 @@ export function dailyChanges(record, visible, changes) {
   return { answers, snapshots };
 }
 
+export class EpisodeIntegrityError extends Error {}
+
+// An exact elapsed duration constrains observations, but never creates a
+// recorded end timestamp. Estimates do not establish a precise boundary.
+export function checkEpisodeTimes(event, observations) {
+  const start = event.startedAt ? Date.parse(event.startedAt) : null;
+  let end = event.endedAt ? Date.parse(event.endedAt) : null;
+  if (end == null && start != null && !event.approxStart && !event.approxDuration &&
+      !event.ongoing && event.minutes != null) {
+    end = new Date(start + event.minutes * 60000).getTime();
+    if (!Number.isFinite(end)) throw new EpisodeIntegrityError("Invalid episode duration.");
+  }
+  for (const observation of observations) {
+    const at = Date.parse(observation.observedAt);
+    if ((start != null && at < start) || (end != null && at > end)) {
+      throw new EpisodeIntegrityError("Check the episode times. They must include its observations and updates.");
+    }
+  }
+}
+
 export function duration(event) {
   if (event.ongoing) return { kind: "ongoing" };
   const minutes = event.startedAt && event.endedAt

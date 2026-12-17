@@ -143,3 +143,140 @@ it("checks resumed drafts against other tabs on autosave, discard and submit", a
   expect(await db.drafts.count()).toBe(0);
   await expect(updateDraft(other,row)).rejects.toThrow(/another tab/);
 });
+
+const episodeStart = eventInstant(date,"07:00");
+const lateUpdate = {observedAt:at,note:"Later",severity:5};
+async function trackedEpisode(updates=[]) {
+  return saveSymptomEvent(null,{symptomName:"Stiffness",symptomId:"stiffness",startedAt:episodeStart,ongoing:true,updates});
+}
+
+it.each(["update","link"])("rejects a duration that ends before a later %s", async kind => {
+  const episode = await trackedEpisode(kind==="update" ? [lateUpdate] : []);
+  if (kind==="link") await link("later");
+  await expect(saveSymptomEvent(episode,{ongoing:false,minutes:5})).rejects.toThrow(/episode times/i);
+  expect(await db.symptomEvents.get(episode.id)).toEqual(episode);
+});
+
+it.each(["update","link"])("rejects an imported exact duration before a later %s", async kind => {
+  await seedDailyQuestionsIfNeeded();
+  await trackedEpisode(kind==="update" ? [lateUpdate] : []);
+  if (kind==="link") await link("later");
+  const file = await createBackup();
+  Object.assign(file.data.symptomEvents[0],{ongoing:false,minutes:5});
+  expect(() => parseBackup(JSON.stringify(file))).toThrow(/episode times/i);
+});
+
+it("deletes the episode and preserves the check-in without the link", async () => {
+  const episode = await trackedEpisode();
+  const original = await link("kept");
+  await deleteRecord(episode);
+  const kept = await db.observations.get(original.id);
+  expect(kept.eventId).toBeNull();
+  expect(kept.revision).toBe(original.revision+1);
+  expect(kept.snapshots).toEqual(original.snapshots);
+  expect(kept.answers).toEqual(original.answers);
+  expect(await db.symptomEvents.count()).toBe(0);
+});
+
+it("rejects a backup referring to an absent episode", async () => {
+  await seedDailyQuestionsIfNeeded();
+  await link("orphan");
+  const file = await createBackup();
+  file.data.symptomEvents=[];
+  file.counts.symptomEvents=0;
+  expect(() => parseBackup(JSON.stringify(file))).toThrow(/missing episode/i);
+});
+
+it("accepts the exact end boundary and checks later edits in both directions", async () => {
+  const episode = await trackedEpisode([lateUpdate]);
+  const original = await link("at-end");
+  await expect(saveSymptomEvent(episode,{ongoing:false,endedAt:eventInstant(date,"07:14")})).rejects.toThrow(/episode times/i);
+  const ended = await saveSymptomEvent(episode,{ongoing:false,minutes:15});
+  expect(ended.endedAt).toBeUndefined();
+  await expect(saveObservation(original,{...stiffness,observedAt:eventInstant(date,"07:16")})).rejects.toThrow(/episode times/i);
+  expect(await db.observations.get(original.id)).toEqual(original);
+  await expect(saveSymptomEvent(null,{symptomName:"Example",startedAt:at,minutes:0,
+    updates:[{...lateUpdate,observedAt:eventInstant(date,"07:16")}]})).rejects.toThrow(/episode times/i);
+});
+
+it("preserves estimates and unknown durations without deriving an end instant", async () => {
+  await seedDailyQuestionsIfNeeded();
+  const episode = await trackedEpisode([lateUpdate]);
+  await link("later");
+  const estimate = await saveSymptomEvent(episode,{ongoing:false,minutes:2,approxDuration:true});
+  const unknown = await saveSymptomEvent(estimate,{minutes:null,approxDuration:false});
+  const approximateStart = await saveSymptomEvent(unknown,{minutes:2,approxStart:true});
+  const noStart = await saveSymptomEvent(approximateStart,{startedAt:null,approxStart:false,observedDate:date});
+  for (const row of [estimate,unknown,approximateStart,noStart]) {
+    expect(row.endedAt).toBeUndefined();
+    expect(row.endDay).toBeUndefined();
+    const file = await createBackup();
+    file.data.symptomEvents=[row];
+    expect(parseBackup(JSON.stringify(file)).data.symptomEvents[0]).toEqual(row);
+  }
+});
+
+it("guards linked drafts and refuses stale edits and discarded links after deletion", async () => {
+  const episode = await trackedEpisode();
+  const original = await link("first");
+  const second = await link("second");
+  const edit = {id:"wip",type:"current",original};
+  await db.drafts.add(edit);
+  await expect(deleteRecord(episode)).rejects.toThrow(/linked check-in edit/);
+  expect(await db.observations.get(second.id)).toEqual(second);
+  expect(await db.drafts.get(edit.id)).toEqual(edit);
+  await db.drafts.delete(edit.id);
+  const newer = await saveSymptomEvent(episode,{comments:"Newer"});
+  await expect(deleteRecord(episode)).rejects.toThrow(/changed/);
+  await deleteRecord(newer);
+  expect((await db.observations.toArray()).map(o => o.eventId)).toEqual([null,null]);
+  await expect(updateDraft({id:edit.id},edit)).rejects.toThrow(/changed/);
+  await expect(saveObservation(original,stiffness)).rejects.toThrow();
+  await expect(deleteRecord(second)).rejects.toThrow(/changed/);
+  expect(await db.drafts.count()).toBe(0);
+});
+
+it("rolls back the unlink if deleting the episode fails", async () => {
+  const episode = await trackedEpisode();
+  const original = await link("rollback");
+  const fail = () => { throw new Error("Synthetic failure"); };
+  db.symptomEvents.hook("deleting",fail);
+  try {
+    await expect(deleteRecord(episode)).rejects.toThrow(/Synthetic failure/);
+  } finally {
+    db.symptomEvents.hook("deleting").unsubscribe(fail);
+  }
+  expect(await db.symptomEvents.get(episode.id)).toEqual(episode);
+  expect(await db.observations.get(original.id)).toEqual(original);
+});
+
+it("round trips unlinked records and rejects absent parents even without file preview", async () => {
+  await seedDailyQuestionsIfNeeded();
+  const episode = await trackedEpisode();
+  await link("former");
+  const file = await createBackup();
+  await deleteRecord(episode);
+  const target = createDatabase("unlink-fresh");
+  try {
+    const clean = parseBackup(JSON.stringify(await createBackup()));
+    await restore(clean,await restore(clean,null,target),target);
+    expect((await createBackup(target)).data).toEqual(clean.data);
+    file.data.symptomEvents=[];
+    file.counts.symptomEvents=0;
+    await expect(restore(file,null,target)).rejects.toThrow(/missing episode/i);
+  } finally { await target.delete(); }
+});
+
+it("skips a linked check-in when its parent conflicts with a local episode", async () => {
+  await seedDailyQuestionsIfNeeded();
+  const episode = await trackedEpisode();
+  const original = await link("conflict");
+  const file = await createBackup();
+  await deleteRecord(original);
+  await saveSymptomEvent(episode,{comments:"Local edit"});
+  const plan = await restore(file);
+  expect(plan.symptomEvents.conflicts).toEqual([episode.id]);
+  expect(plan.observations.conflicts).toEqual([original.id]);
+  await restore(file,plan);
+  expect(await db.observations.count()).toBe(0);
+});

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { createBackup, parseBackup, recordsCsv, restore, stores } from "../data/backup";
-import { localDate } from "../data/records";
+import { EpisodeIntegrityError, localDate } from "../data/records";
 import { useWrite } from "../useWrite";
 
 const names = ["Daily logs", "Symptoms", "Treatments", "Questions", "Preferences", "Current check-ins", "Drafts"];
@@ -55,6 +55,7 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
         const backup = parseBackup(await file.text());
         setPreview({ backup, plan: await restore(backup) });
       } catch (error) {
+        if (error instanceof EpisodeIntegrityError) throw error;
         if (error.message?.startsWith("This backup needs") || error.message?.endsWith("Restore into a fresh profile.")) throw error;
         throw new Error("Cannot preview this file. Choose a complete, supported Trace JSON backup.", {cause:error});
       }
@@ -89,7 +90,16 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
       <button className="primary" onClick={() => write.run(async () => {
         const file = await createBackup();
         const json = JSON.stringify(file);
-        parseBackup(json);
+        setPending(null);
+        try {
+          parseBackup(json);
+        } catch (error) {
+          // Older candidates could leave orphan links or contradictory times.
+          if (!(error instanceof EpisodeIntegrityError)) throw error;
+          const warning = error.message+" This copy cannot be restored until the episode data is corrected.";
+          if (window.confirm(warning+" Download the original JSON for recovery?")) download(json, "json");
+          throw new Error(warning, {cause:error});
+        }
         download(json, "json");
         setPending(Date.parse(file.exportedAt));
       }, "Download requested. Check your files before confirming.", "Preparing…")}>Export full JSON backup</button>

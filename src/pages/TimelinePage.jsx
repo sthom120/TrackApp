@@ -18,7 +18,9 @@ export default function TimelinePage({ entries, open }) {
     (!symptom || symptom === e.symptomName) && (!from || entryDay(e) >= from) && (!to || entryDay(e) <= to));
 
   function remove(e) {
-    if (window.confirm("Permanently delete " + title(e) + " for " + entryDay(e) + "?")) {
+    const impact = e.type === "symptom-event"
+      ? " This removes its updates. Linked check-ins will be kept and unlinked." : "";
+    if (window.confirm("Permanently delete " + title(e) + " for " + entryDay(e) + "?" + impact)) {
       write.run(() => deleteRecord(e), "Entry deleted.", "Deleting…");
     }
   }

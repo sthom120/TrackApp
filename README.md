@@ -72,7 +72,7 @@ Vitest, Testing Library and fake-indexeddb cover statistical logic, forms and pe
 
 ## Performance and limits
 
-The 1.1 candidate passed 105 automated tests. The root build loads 149.61 kB of compressed JavaScript initially and 9.67 kB for Insights and reporting. With 7,195 synthetic records in desktop Chrome, median History, Insights and report preview times were 98, 128 and 48 ms respectively. See the [benchmark results](RC-REPORT.md) for the 30-day and five-year workloads.
+The 1.1 candidate passed 122 automated tests. The root build loads 150.37 kB of compressed JavaScript initially and 9.67 kB for Insights and reporting. With 7,195 synthetic records in desktop Chrome, median History, Insights and report preview times were 98, 128 and 48 ms respectively. See the [benchmark results](RC-REPORT.md) for the 30-day and five-year workloads.
 
 The browser still holds the full journal in memory. Dense points can overlap. Older timestamps can lack the original zone. Browser print pagination and storage behaviour vary. Desktop emulation does not establish performance on a phone.
 
