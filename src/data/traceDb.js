@@ -1,6 +1,7 @@
+import { eventConfig, libraryFor, semanticKey } from "./library";
 import Dexie from "dexie";
-import { dailyQuestions } from "./dailyQuestions";
-import { answered, snapshot, localDate, newId } from "./records";
+import { additions, dailyQuestions } from "./dailyQuestions";
+import { checkEpisodeTimes, answered, symptomKey, snapshot, localDate, newId } from "./records";
 
 const oldLabel = "How was your energy today?";
 
@@ -49,6 +50,7 @@ export function createDatabase(name) {
       await questions.update("comments", { importance: "useful" });
     }
   });
+  database.version(5).stores({ observations: "id, observedAt, eventId" });
   return database;
 }
 
@@ -57,6 +59,27 @@ export const db = createDatabase("traceDatabase");
 export async function seedDailyQuestionsIfNeeded() {
   await db.transaction("rw", db.dailyQuestions, async () => {
     if (!(await db.dailyQuestions.count())) await db.dailyQuestions.bulkAdd(dailyQuestions);
+  });
+}
+
+export function saveConfiguration(previous, prefs, updates = []) {
+  return db.transaction("rw", db.dailyQuestions, db.preferences, async () => {
+    const actual = await db.preferences.get("settings");
+    if ((actual?.configRevision ?? 0) !== (previous.configRevision ?? 0)) {
+      throw new Error("Settings changed. Review and try again.");
+    }
+    for (const q of updates) {
+      const existing = await db.dailyQuestions.get(q.id);
+      if (existing?.configured && semanticKey(existing) !== semanticKey(q)) {
+        throw new Error("This measurement changed. Review its definition before saving.");
+      }
+    }
+    await db.dailyQuestions.bulkPut(updates.map(q => ({...q,configured:true})));
+    const latest = {...prefs};
+    for (const key of ["brief","reminderDays","dailyEnabled","currentEnabled","skippedSetup"]) {
+      if (actual && previous[key] === prefs[key] && actual[key] !== undefined) latest[key] = actual[key];
+    }
+    await db.preferences.put({...actual,...latest,configRevision:(previous.configRevision ?? 0) + 1});
   });
 }
 
@@ -72,8 +95,31 @@ async function checkRevision(table, record) {
   return current;
 }
 
-function write(table, previous, fields, type, draftId, remainder) {
+// The editor owns an in-memory snapshot. No locks or revision fields are
+// persisted in older drafts. Compare within the same transaction as each write.
+async function checkDraft(guard) {
+  if (JSON.stringify(await db.drafts.get(guard.id)) !== JSON.stringify(guard.expected)) {
+    throw new Error("Draft changed in another tab. Copy your changes before reopening the entry.");
+  }
+}
+
+export function updateDraft(guard,next) {
+  const source = next?.original && {current:db.observations,"symptom-event":db.symptomEvents}[next.type];
+  return db.transaction("rw",source ? [db.drafts,source] : [db.drafts],async () => {
+    await checkDraft(guard);
+    // A tab may have opened an editor before the unlink, without typing yet.
+    if (source) await checkRevision(source,next.original);
+    if (next) await db.drafts.put(next);
+    else await db.drafts.delete(guard.id);
+    guard.expected = next;
+  });
+}
+
+function write(table, previous, fields, type, draft, remainder) {
+  const guard = typeof draft === "object" && draft;
+  const draftId = guard ? guard.id : draft;
   return db.transaction("rw", table, db.drafts, async () => {
+    if (guard) await checkDraft(guard);
     const original = previous ? await checkRevision(table, previous) : null;
     const now = new Date().toISOString();
     const record = {
@@ -85,6 +131,28 @@ function write(table, previous, fields, type, draftId, remainder) {
       updatedAt: now,
       revision: (original?.revision ?? 0) + 1,
     };
+    const instant = record.observedAt ?? record.startedAt;
+    if (instant && instant !== (original?.observedAt ?? original?.startedAt)) {
+      record.localDay = localDate(new Date(instant));
+      record.offsetMinutes = new Date(instant).getTimezoneOffset();
+    }
+    if (!instant) {
+      delete record.localDay;
+      delete record.offsetMinutes;
+    }
+    if (record.endedAt) {
+      if (record.endedAt !== original?.endedAt) record.endDay = localDate(new Date(record.endedAt));
+    } else if (!record.startedAt || record.minutes == null || record.approxDuration || record.approxStart) {
+      delete record.endDay;
+    } else if (record.minutes !== original?.minutes || record.startedAt !== original?.startedAt) {
+      const end = new Date(Date.parse(record.startedAt)+record.minutes*60000);
+      if (!Number.isFinite(end.getTime())) throw new Error("Check the duration.");
+      record.endDay = localDate(end);
+    }
+    if (type === "symptom-event" && original?.updates?.some((u,i) =>
+      JSON.stringify(u) !== JSON.stringify(record.updates?.[i]))) {
+      throw new Error("An earlier update cannot be replaced.");
+    }
     if (type === "daily") {
       if (!Object.values(record.answers).some(answered)) throw new Error("Answer a question first.");
       // Serialize the check with the write. A unique index would lose old duplicates.
@@ -95,19 +163,65 @@ function write(table, previous, fields, type, draftId, remainder) {
     if (original) await table.put(record);
     else await table.add(record);
     if (draftId) {
-      if (remainder) await db.drafts.put({ ...remainder, original: record, id: draftId });
+      const next = remainder ? { ...remainder, original: record, id: draftId } : undefined;
+      if (next) await db.drafts.put(next);
       else await db.drafts.delete(draftId);
+      if (guard) guard.expected = next;
     }
     return record;
   });
 }
 
 export function saveDailyLog(previous, fields, draftId, remainder) {
-  return write(db.dailyLogs, previous, fields, "daily", draftId, remainder);
+  return write(db.dailyLogs, previous, previous ? fields : { ...fields, reflection: true }, "daily", draftId, remainder);
+}
+
+export function saveObservation(previous, fields, draftId, remainder, ongoingId) {
+  return db.transaction("rw", db.observations, db.symptomEvents, db.drafts, db.dailyQuestions, db.preferences, async () => {
+    const at = Date.parse(fields.observedAt);
+    if (!Number.isFinite(at) || at > Date.now()) throw new Error("Choose a valid observation time up to now.");
+    if (!Object.values(fields.answers).some(answered)) throw new Error("Answer at least one question.");
+    let eventId = previous?.eventId ?? null;
+    if (ongoingId) {
+      const q = fields.snapshots[ongoingId];
+      if (!q?.symptomId || !(fields.answers[ongoingId] > 0)) throw new Error("Record a severity before linking.");
+      const matches = await db.symptomEvents.filter(e => e.ongoing &&
+        (e.symptomId ?? symptomKey(e.symptomName)) === q.symptomId).toArray();
+      if (matches.length > 1) throw new Error("Multiple ongoing episodes. Review them in History first.");
+      const prefs = await db.preferences.get("settings") ?? {favourites:[]};
+      const {library,questions} = libraryFor(prefs,await db.dailyQuestions.toArray());
+      const item = library.find(s => s.id === q.symptomId);
+      const event = matches[0] ?? await saveSymptomEvent(null, {
+        ...eventConfig(item,questions),
+        symptomName: q.symptomName ?? q.symptomId[0].toUpperCase() + q.symptomId.slice(1), symptomId: q.symptomId,
+        severityGuide: item?.guide ?? q.guide, observedDate: localDate(new Date(at)), ongoing: true, severity: null,
+      });
+      eventId = event.id;
+    }
+    if (eventId) {
+      const event = await db.symptomEvents.get(eventId);
+      if (!event) throw new Error("The linked episode was deleted. Reopen this check-in from History.");
+      checkEpisodeTimes(event,[fields]);
+    }
+    return write(db.observations, previous, { ...fields, eventId }, "current", draftId, remainder);
+  });
 }
 
 export function saveSymptomEvent(previous, fields, draftId) {
-  return write(db.symptomEvents, previous, fields, "symptom-event", draftId);
+  const record = { ...previous, ...fields };
+  if (record.endedAt && (record.ongoing || Date.parse(record.endedAt) < Date.parse(record.startedAt)
+    || Date.parse(record.endedAt) > Date.now())) throw new Error("Check the resolution time.");
+  if (record.minutes != null && (!Number.isFinite(record.minutes) || record.minutes < 0 ||
+      record.ongoing || record.endedAt)) throw new Error("Check the duration.");
+  return db.transaction("rw", db.symptomEvents, db.observations, db.drafts, async () => {
+    const links = previous ? await db.observations.where("eventId").equals(previous.id).toArray() : [];
+    checkEpisodeTimes(record,[...links,...(record.updates ?? [])]);
+    if (previous && (previous.symptomId || links.length || previous.updates?.length) &&
+        (previous.symptomId ?? symptomKey(previous.symptomName)) !== (record.symptomId ?? symptomKey(record.symptomName))) {
+      throw new Error("An existing episode cannot be moved to a different symptom.");
+    }
+    return write(db.symptomEvents, previous, fields, "symptom-event", draftId);
+  });
 }
 
 export function saveTreatment(previous, fields, draftId) {
@@ -115,35 +229,75 @@ export function saveTreatment(previous, fields, draftId) {
 }
 
 export function resolveSymptom(event) {
-  const end = new Date();
-  if (end < new Date(event.startedAt)) throw new Error("Start time is in the future.");
-  return saveSymptomEvent(event, { ongoing: false, endedAt: end.toISOString() });
+  return db.transaction("rw", db.drafts, db.observations, db.symptomEvents, async () => {
+    if (await db.drafts.filter(d => d.type === "symptom-event" && d.original?.id === event.id).count()) {
+      throw new Error("Finish or discard the unfinished edit before resolving.");
+    }
+    return saveSymptomEvent(event, { ongoing: false, endedAt: new Date().toISOString() });
+  });
 }
 
 export function deleteRecord(record) {
-  const table = { daily: db.dailyLogs, treatment: db.treatments, "symptom-event": db.symptomEvents }[record.type];
-  return db.transaction("rw", table, async () => {
+  const table = { current: db.observations, daily: db.dailyLogs, treatment: db.treatments, "symptom-event": db.symptomEvents }[record.type];
+  const episode = record.type === "symptom-event";
+  const stores = episode ? [table,db.drafts,db.observations] : [table,db.drafts];
+  return db.transaction("rw", stores, async () => {
     await checkRevision(table, record);
+    if (await db.drafts.filter(d => d.type === record.type && d.original?.id === record.id).count()) {
+      throw new Error("Resume or discard the unfinished edit before deleting this entry.");
+    }
+    if (episode) {
+      const links = db.observations.where("eventId").equals(record.id);
+      const ids = new Set(await links.primaryKeys());
+      if (ids.size && await db.drafts.filter(d => d.type === "current" && ids.has(d.original?.id)).count()) {
+        throw new Error("Resume or discard the unfinished linked check-in edit before deleting this episode.");
+      }
+      const now = new Date().toISOString();
+      await links.modify(row => {
+        row.eventId = null;
+        row.updatedAt = now;
+        row.revision = (row.revision ?? 0) + 1;
+      });
+    }
     await table.delete(record.id);
   });
 }
 
-export const entryDay = entry => entry.type === "daily" ? entry.date : localDate(new Date(entry.startedAt));
+// Compare under the write lock so a stale tab cannot replace newer questions.
+export function saveQuestions(expected,text) {
+  return db.transaction("rw",db.drafts,async () => {
+    const id = "appointment-questions";
+    const saved = await db.drafts.get(id);
+    if ((saved && saved.type !== "appointment") || (saved?.text ?? "") !== expected) {
+      throw new Error("Questions changed in another tab. Copy your text before reopening the report.");
+    }
+    if (text) await db.drafts.put({id,type:"appointment",text});
+    else await db.drafts.delete(id);
+  });
+}
+
+export function entryDay(entry) {
+  if (entry.type === "daily") return entry.date;
+  if (entry.type === "treatment" && entry.action === "Marker") return entry.markerDate;
+  if (entry.type === "symptom-event" && !entry.startedAt) return entry.observedDate;
+  return entry.localDay ?? localDate(new Date(entry.type === "current" ? entry.observedAt : entry.startedAt));
+}
 
 export function readRecords() {
-  return db.transaction("r", db.dailyQuestions, db.dailyLogs, db.symptomEvents, db.treatments, db.preferences, async () => {
+  return db.transaction("r", db.observations, db.dailyQuestions, db.dailyLogs, db.symptomEvents, db.treatments, db.preferences, async () => {
     const order = dailyQuestions.map(q => q.id);
     const rank = q => order.includes(q.id) ? order.indexOf(q.id) : order.length;
     const questions = (await db.dailyQuestions.toArray()).sort((a,b) => rank(a) - rank(b));
+    for (const q of additions) if (!questions.some(item => item.id === q.id)) questions.push(q);
     const logs = (await db.dailyLogs.toArray()).map(log => ({ ...log, type: "daily" }));
     const events = (await db.symptomEvents.toArray()).map(event => ({ ...event, type: "symptom-event" }));
     const treatments = await db.treatments.toArray();
-    const entries = [...logs, ...events, ...treatments].sort((a, b) =>
+    const entries = [...await db.observations.toArray(), ...logs, ...events, ...treatments].sort((a, b) =>
       entryDay(b).localeCompare(entryDay(a)) ||
       Number(b.type === "daily") - Number(a.type === "daily") ||
-      new Date(b.startedAt ?? b.createdAt) - new Date(a.startedAt ?? a.createdAt)
+      new Date(b.observedAt ?? b.startedAt ?? b.createdAt) - new Date(a.observedAt ?? a.startedAt ?? a.createdAt)
     );
     const preferences = await db.preferences.get("settings") ?? { id: "settings", brief: true, favourites: [] };
-    return { questions, entries, preferences };
+    return { ...libraryFor(preferences, questions), entries, preferences };
   });
 }

@@ -82,3 +82,85 @@ details.card { padding-block: 6px; }
   .report h2, .report h3 { break-after: avoid; }
   .report p { break-inside: avoid; }
 }
+
+.reflection { margin-top: 10px; }
+.reflection small { margin-left: auto; }
+.checkin summary { color: white; }
+.checkin :focus-visible { outline-color: white; }
+
+.library .activity svg:last-child { margin-left: auto; }
+.library .activity { padding-block: 12px; }
+.library .activity small { margin: 2px 0 0; font-weight: 400; }
+.library label.row { min-height: 48px; margin: 4px 0; }
+.library input[type=checkbox] { flex: none; }
+.library .card > .activity { border: 0; padding-inline: 0; }
+.library .chips { margin-bottom: 10px; }
+.library input[type=search] { appearance: none; }
+.answer-state summary { color: var(--muted); font-size: .9rem; }
+.question .chips { padding-top: 6px; }
+
+.analysis-page > label { margin-bottom: 12px; }
+.date-range { color: var(--muted); font-size: .93rem; margin-bottom: 14px; }
+.coverage { padding: 16px; }
+.reading { justify-content: stretch; width: 100%; display: grid; justify-items: start; text-align: left; gap: 3px; color: inherit; }
+.reading small { font-weight: 400; }
+.reading span { color: var(--teal); }
+.metrics { display: grid; grid-template-columns: repeat(2, 1fr); gap: 7px; margin: 12px 0; }
+.metrics div { background: #eef6f4; padding: 10px; border-radius: 10px; }
+.metrics strong { font-size: 1.15rem; }
+.plot { margin: 12px 0; }
+.plot svg, .bar meter { display: block; width: 100%; }
+.plot svg { background: #f6faf9; }
+.bar { margin: 10px 0; }
+.bar meter { height: 14px; accent-color: var(--teal); }
+.point { border-top: 1px solid var(--line); padding: 8px 0; white-space: pre-wrap; }
+.analysis-page .segmented { margin: 12px 0; }
+.report-controls label.row { min-height: 48px; }
+@media print {
+  @page { size: A4; }
+  .report .result, .plot, .metrics, .bar { break-inside: avoid; }
+  .report .plot { width: 75%; }
+  .report .metrics { grid-template-columns: repeat(4,1fr); }
+  .report small { color: #263332; }
+  .report .result { border-top: 1px solid #bbb; padding-top: 8px; }
+}
+
+main:focus { outline: none; }
+.report-overview { background: #edf5f3; border-left: 4px solid var(--teal); padding: 12px; margin: 12px 0; }
+.report-controls .row { gap: 12px; }
+.report-controls summary { justify-content: space-between; }
+.report .result { border-top: 1px solid var(--line); padding-top: 12px; }
+@media print {
+  @page {
+    size: A4;
+    margin: 16mm 14mm 15mm;
+    @top-left { content: "Trace   /   Appointment summary"; font: 9pt sans-serif; color: #26504b; }
+    @bottom-right { content: "Trace    ·    " counter(page) " / " counter(pages); font: 9pt sans-serif; }
+  }
+  .report { line-height: 1.3; font-size: 10pt; }
+  .report p { margin: 2pt 0; break-inside: auto; orphans: 3; widows: 3; }
+  .report section, .report h3 { margin-top: 5pt; }
+  .report .metrics { margin: 3pt 0; border-block: 1px solid #bbb; break-inside: avoid; }
+  .report .metrics div { padding: 3pt; }
+  .report .metrics strong { font-size: 11pt; }
+  .report .result { break-inside: avoid; padding-top: 4pt; }
+  .report .result > :is(small,h3,p) { break-after: avoid; }
+  .report .plot { margin: 3pt auto; width: 106mm; display: grid; grid-template-columns: 20mm 86mm; }
+  .report .plot svg { grid-column: 2; grid-row: 1 / span 2; height: 28mm; }
+  .report .plot > small { text-align: right; padding-right: 2mm; }
+  .report .plot > small:last-of-type { align-self: end; }
+  .report .plot .between { grid-column: 2; }
+  .report .plot small { font-size: 8.5pt; }
+  .report .bar { margin: 3pt 0; }
+  .report .bar meter { height: 8pt; }
+  .report-overview { margin: 6pt 0; padding: 5pt 9pt; break-inside: avoid; }
+}
+
+.report table { border-collapse: collapse; width: 100%; table-layout: fixed; margin-top: 10px; }
+.report th, .report td { padding: 5px; text-align: left; vertical-align: top; border-bottom: 1px solid var(--line); }
+.report th:first-child { width: 44%; }
+.report tr { break-inside: avoid; }
+@media print {
+  .report table { font-size: 9pt; }
+  .report th, .report td { padding: 3pt; }
+}

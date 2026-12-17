@@ -1,6 +1,7 @@
 import { useState } from "react";
 import { newId } from "../data/records";
-import { updateDailyQuestion } from "../data/traceDb";
+import { revise } from "../data/library";
+import { db, updateDailyQuestion } from "../data/traceDb";
 import { useWrite } from "../useWrite";
 
 export default function SetupPage({ questions }) {
@@ -14,7 +15,7 @@ export default function SetupPage({ questions }) {
     write.run(async () => {
       const label = data.get("label").trim();
       if (!label) throw new Error("Enter a label.");
-      const question = { id: newId(), type, isActive: true, ...editing, label,
+      const question = { id: newId(), type, scope: data.get("scope") ?? "daily", isActive: true, ...editing, label,
         importance: data.has("essential") ? "essential" : "useful" };
       if (type === "choice") {
         question.options = [...new Set(data.get("choices").split("\n").map(s => s.trim()).filter(Boolean))];
@@ -23,18 +24,20 @@ export default function SetupPage({ questions }) {
       if (type === "scale" && !question.scaleId) {
         question.guide = { name: "Scale", minLabel: data.get("min"), maxLabel: data.get("max"), descriptors: [] };
       }
-      await updateDailyQuestion(question);
+      await db.dailyQuestions.bulkPut(revise(editing.id ? editing : null,question,data.has("cosmetic")));
       setEditing(null);
     });
   }
 
   return <section>
-    <h2>Daily questions</h2>
+    <h2>Check-in and reflection questions</h2>
     {write.error && <p role="alert">{write.error}</p>}
     {write.status && <p role="status">{write.status}</p>}
     {editing ? <form className="card" onSubmit={save}>
       <fieldset className="stack" disabled={write.busy}>
+        {!editing.id && <label>Use in<select name="scope"><option value="daily">Daily reflection</option><option value="current">Current check-in</option></select></label>}
         <label>Question label<input required name="label" defaultValue={editing.label}/></label>
+        {editing.id && <label className="row"><input type="checkbox" name="cosmetic"/>Spelling or formatting only · keep the same meaning</label>}
         <label>Type<select value={type} disabled={!!editing.id} onChange={e => setType(e.target.value)}>
           <option value="text">Text</option><option value="scale">Scale (0–10)</option><option value="choice">Choice</option>
         </select></label>
@@ -51,6 +54,7 @@ export default function SetupPage({ questions }) {
     </form> : <>
       <button className="primary" onClick={() => { setEditing({}); setType("text"); }}>Add question</button>
       {questions.map(q => <article key={q.id} className="card">
+        <small>{q.scope === "current" ? "Current check-in" : "Daily reflection"}</small><br/>
         <strong>{q.label}</strong>
         <p>{q.isActive ? "Active" : "Paused"} · {q.importance === "essential" ? "Both modes" : "Detailed only"}</p>
         <div className="row"><button disabled={write.busy} onClick={() => { setEditing(q); setType(q.type); document.querySelector("main section")?.scrollIntoView(); }}>Edit</button>

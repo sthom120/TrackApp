@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { createBackup, parseBackup, recordsCsv, restore, stores } from "../data/backup";
-import { localDate } from "../data/records";
+import { EpisodeIntegrityError, localDate } from "../data/records";
 import { useWrite } from "../useWrite";
 
-const names = ["Daily logs", "Symptoms", "Treatments", "Questions", "Preferences", "Drafts"];
+const names = ["Daily logs", "Symptoms", "Treatments", "Questions", "Preferences", "Current check-ins", "Drafts"];
 const lastKey = "trace.backup.last";
 const snoozeKey = "trace.backup.dismissed";
 const dayMs = 86400000;
@@ -50,10 +50,15 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
     setPreview(null);
     if (!file) return;
     await write.run(async () => {
+      if (file.size > 64*1024*1024 && !window.confirm("This large backup may exceed the memory available on this device. Continue previewing here?")) throw new Error("Preview cancelled. Your records are unchanged.");
       try {
         const backup = parseBackup(await file.text());
         setPreview({ backup, plan: await restore(backup) });
-      } catch { throw new Error("Cannot preview this file. Choose a complete, supported Trace JSON backup."); }
+      } catch (error) {
+        if (error instanceof EpisodeIntegrityError) throw error;
+        if (error.message?.startsWith("This backup needs") || error.message?.endsWith("Restore into a fresh profile.")) throw error;
+        throw new Error("Cannot preview this file. Choose a complete, supported Trace JSON backup.", {cause:error});
+      }
     }, "Preview ready. No changes made.", "Checking file…");
   }
 
@@ -74,6 +79,7 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
     }, "Storage request finished.", "Requesting…")}>Request persistent storage</button>}
     <h3>Backup and export</h3>
     <p>Downloads contain sensitive, unencrypted health information. Keep them private and outside the project folder.</p>
+    <p>Keep a secure copy away from this device before updating. Earlier versions may be unable to read an upgraded journal or backup.</p>
     <p>Last confirmed JSON export · {last ? new Date(last).toLocaleString() : "None"}</p>
     <label>Backup reminder
       <select value={preferences.reminderDays ?? 7} onChange={e => prefer({ reminderDays: Number(e.target.value) })}>
@@ -84,7 +90,16 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
       <button className="primary" onClick={() => write.run(async () => {
         const file = await createBackup();
         const json = JSON.stringify(file);
-        parseBackup(json);
+        setPending(null);
+        try {
+          parseBackup(json);
+        } catch (error) {
+          // Older candidates could leave orphan links or contradictory times.
+          if (!(error instanceof EpisodeIntegrityError)) throw error;
+          const warning = error.message+" This copy cannot be restored until the episode data is corrected.";
+          if (window.confirm(warning+" Download the original JSON for recovery?")) download(json, "json");
+          throw new Error(warning, {cause:error});
+        }
         download(json, "json");
         setPending(Date.parse(file.exportedAt));
       }, "Download requested. Check your files before confirming.", "Preparing…")}>Export full JSON backup</button>
@@ -100,6 +115,7 @@ export default function DataPrivacy({ entries, preferences, prefer }) {
         onChange={e => { inspect(e.target.files[0]); e.target.value = ""; }}/></label>
       {preview && <div>
         <h3>Import preview</h3>
+        <p>Tracking settings · {preview.backup.data.preferences[0]?.library?.length ?? 0} personalised symptoms</p>
         <p>{new Date(preview.backup.exportedAt).toLocaleString()}</p>
         {stores.map((key,i) => {
           const p = preview.plan[key];
