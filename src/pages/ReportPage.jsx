@@ -1,5 +1,6 @@
 import { useMemo, useState, useRef } from "react";
 import { contexts, pointTime, display, measureTitle, description, reportData } from "../data/analytics";
+import { localDate } from "../data/records";
 import { saveQuestions } from "../data/traceDb";
 import { Summary, EpisodeSummary } from "../components/Analytics";
 
@@ -89,7 +90,7 @@ export default function ReportPage({stats,initialOwner,initialKey,appointment,cl
     </div>
     <article className="card report">
       <h2>Trace · Health summary</h2>
-      <p>{s.from} – {s.to} · {s.days} day{s.days !== 1 && "s"}</p>
+      <p>Generated {localDate()} · {s.from} – {s.to} · {s.days} day{s.days !== 1 && "s"}</p>
       <p>Patient-recorded information. No clinical assessment.</p>
       <small>{s.excluded} uncertain or duplicate daily records excluded. Missing answers are omitted. Scale direction depends on the question.</small>
       <div className="report-overview">
@@ -111,11 +112,11 @@ export default function ReportPage({stats,initialOwner,initialKey,appointment,cl
       {data.episodes && data.episodes.all.length > 0 && <section>
         <h3>Episode summary</h3><EpisodeSummary concise={!selection.detailed} stats={data.episodes} locations={selection.locations} includeOngoing={selection.ongoing}/>
         {!!data.episodes.earlier.length && <h3>Overlapping from earlier dates ({data.episodes.earlier.length})</h3>}
-        {data.episodes.earlier.map(e => <p key={e.record.id}>{e.day} · {e.record.symptomName}</p>)}
+        {selection.details && data.episodes.earlier.map(e => <p key={e.record.id}>{e.day} · {e.record.symptomName}</p>)}
       </section>}
       {selection.ongoing && !!data.ongoing.length && <section>
         <h3>Still ongoing today among these episodes ({data.ongoing.length})</h3>
-        {data.ongoing.map(e => <p key={e.record.id}>{e.day} · {e.record.symptomName}</p>)}
+        {selection.details && data.ongoing.map(e => <p key={e.record.id}>{e.day} · {e.record.symptomName}</p>)}
       </section>}
       {!!data.treatments.length && <section><h3>Treatments and markers</h3>
         {data.treatments.map(t => <p key={t.id}>{t.day} · {t.record.name} · {t.record.action} {t.record.dose}</p>)}

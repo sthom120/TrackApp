@@ -2,6 +2,14 @@
 
 **Release status — pending owner acceptance.** This review started from 54668cd on release/personalised-v1.1. Live storage, the Cloudflare dashboard and production credentials were outside the test environment. No publication was performed.
 
+## Final handover verification
+
+The final check started from 130c983. The Phase 4 results below are the original baseline. The candidate now passes 105 tests, including two additional report regressions. Both production paths, offline operation, upgrade and restore checks, lint and both audits passed again locally. Root JavaScript is 149.61 kB gzip plus 9.67 kB for Insights. The six synthetic PDFs retained their page counts. Their extracted text was checked for the generation date and excluded sample content.
+
+Reports resolve original endpoint descriptions before using a recognised built-in scale ID. Unknown anchors are explicitly labelled. Individual episode dates require Detailed records. The concise default and in-session choices are preserved. The existing settings model stores appointment question drafts but contains no saved format or disclosure flags. Reopening requires fresh consent.
+
+The [Android test copy](ANDROID-ACCEPTANCE.md) passed a loopback check for its distinct manifest, header and offline Insights. The private HTTPS route and actual handset still require owner testing. No production release is authorised.
+
 ## Findings and fixes
 
 | Priority | Exposure | Action and evidence |

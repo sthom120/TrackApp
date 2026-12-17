@@ -1,6 +1,8 @@
 # Changelog
 
-## 1.1.0-rc.1 · Local release candidate
+## 1.1.0-rc.1 · Release candidate
+
+- Handover checks added the local report generation date, preserved scale endpoints for older scale IDs and kept individual episode dates behind Detailed records. The separate Android test harness labels the test installation before building its offline cache.
 
 - Added repeatable current check-ins, optional daily reflections and episodes with updates, uncertain onset and duration handling.
 - Added a configurable symptom library, optional profiles, measurement versions, archived history and hours-and-minutes entry.

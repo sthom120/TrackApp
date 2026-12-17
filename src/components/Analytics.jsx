@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { shift, position, dayCount, display, pointTime, measureTitle, contexts, timeGroups, timeline, around, comparison, summarize } from "../data/analytics";
-import { formatMinutes } from "../data/records";
+import { snapshot, formatMinutes } from "../data/records";
 import { types } from "../data/library";
 
 export function Bars({rows}) {
@@ -56,15 +56,17 @@ export function PointList({rows,group}) {
 
 export function Summary({group:g,from,to,print=false,detailed=true}) {
   const [daily,setDaily] = useState(false);
+  const guide = snapshot(g.q).guide;
   const s = daily ? g.days : g.observations;
   const points = daily ? g.daily : g.points.filter(p => p.number != null);
   return <section className={print ? "result" : "card"}>
-    <small>{contexts[g.context]} · {types[g.q.type]}{g.version && " · "+g.version}</small>
+    <small>{contexts[g.context]} · {g.q.type === "scale" ? "Scale (0–10)" : types[g.q.type]}{g.version && " · "+g.version}</small>
     <h3>{measureTitle(g)}</h3>
     <p>{g.count} recorded · {g.coverage} of {dayCount(from,to)} day{from !== to && "s"}</p>
-    {g.q.guide && <small>0 = {g.q.guide.minLabel} · 10 = {g.q.guide.maxLabel}</small>}
-    {!print && !!g.q.guide?.descriptors.length && <details><summary>Recorded scale</summary>
-      {g.q.guide.descriptors.map(d => <p key={d.value}>{d.value} · {d.label}</p>)}</details>}
+    {guide && <small>0 = {guide.minLabel} · 10 = {guide.maxLabel}</small>}
+    {print && !guide && ["rating","scale"].includes(g.q.type) && <small>0–10 · No endpoint descriptions recorded.</small>}
+    {!print && !!guide?.descriptors.length && <details><summary>Recorded scale</summary>
+      {guide.descriptors.map(d => <p key={d.value}>{d.value} · {d.label}</p>)}</details>}
     {!!g.excluded.length && <small>Outside numerical results · {g.excluded.map(([k,n]) => k+" ("+n+")").join(", ")}</small>}
     {g.numeric && !!s.n && <>
       {!print && <div className="segmented">

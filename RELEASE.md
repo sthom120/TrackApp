@@ -81,6 +81,8 @@ The expected GitHub URL is `https://sthom120.github.io/TrackApp/`. Vite builds t
 
 ## Installation and acceptance
 
+For pre-release testing use [the isolated Android procedure](ANDROID-ACCEPTANCE.md). Leave the existing production installation untouched. Independent code review and owner acceptance are required before publication.
+
 1. Open the approved HTTPS address in a clean profile. Verify manifest, icons, standalone launch and worker scope. Check for unexpected requests, browser errors and injected scripts.
 2. In [Android Chrome](https://support.google.com/chrome/answer/9658361?hl=en&co=GENIE.Platform%3DAndroid), use the menu to add Trace to the home screen and install. In [iPhone Safari](https://support.apple.com/en-au/guide/iphone/iph42ab2f3a7/ios), use Share, Add to Home Screen and Open as Web App if offered.
 3. Launch online once. With synthetic data, close the app, enable airplane mode, reopen and record a zero score and an unanswered symptom. Check History, Insights, print layout, large text, screen readers, on-screen keyboard, orientation and safe areas.

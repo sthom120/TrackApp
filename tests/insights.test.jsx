@@ -1,6 +1,7 @@
 // @vitest-environment jsdom
 import { it, expect, afterEach } from "vitest";
 import { cleanup, render, fireEvent, within } from "@testing-library/react";
+import { localDate } from "../src/data/records";
 import { insights, windowStart } from "../src/data/insights";
 import ReportPage from "../src/pages/ReportPage";
 
@@ -76,4 +77,45 @@ it("requires renewed consent and supports individual appointment questions", () 
   expect(report.queryByText("Two")).toBeNull();
   fireEvent.change(view.getByLabelText("Questions or concerns"),{target:{value:"Private change"}});
   expect(report.queryByText("Private change")).toBeNull();
+});
+
+it("resolves standard scale endpoints and prioritises saved meaning over defaults", () => {
+  const result = insights([{...daily("2021-01-01",{rest:8,pain:2,custom:7}),snapshots:{
+    rest:{id:"rest",type:"scale",scaleId:"sleep",label:"Rest"},
+    pain:{id:"pain",type:"scale",scaleId:"pain",label:"Pain"},
+    custom:{id:"custom",type:"scale",scaleId:"sleep",label:"Personal scale",
+      guide:{name:"Earlier",minLabel:"Easiest",maxLabel:"Hardest",descriptors:[]}},
+  }}],"2021-01-01","2021-01-01");
+  const article = render(<ReportPage stats={result}/>).getByRole("article");
+  expect(article.textContent).toContain("0 = Very poor · 10 = Excellent");
+  expect(article.textContent).toContain("0 = No pain · 10 = Unable to function");
+  expect(article.textContent).toContain("0 = Easiest · 10 = Hardest");
+  expect(article.textContent).not.toContain("Severity (0–10)");
+});
+
+it("dates ongoing status and keeps raw entries, saved questions and treatments opt-in", () => {
+  const result = insights([daily("2021-01-01",{"pain-severity":4}),
+    {id:"e",type:"symptom-event",symptomName:"Pain",observedDate:"2020-12-21",ongoing:true,comments:"Private note"},
+    {id:"t",type:"treatment",action:"Taken",startedAt:"2021-01-01T03:00Z",name:"Example treatment"}],
+    "2021-01-01","2021-01-02");
+  const props = {stats:result,appointment:{text:"Private question"}};
+  const view = render(<ReportPage {...props}/>);
+  const article = view.getByRole("article");
+  expect(article.textContent).toContain("Generated "+localDate());
+  expect(article.textContent).toContain("1 ongoing");
+  expect(article.textContent).not.toMatch(/Private|Example treatment|2020-12-21/);
+  expect(article.querySelector("table,svg")).toBeNull();
+  const format = view.getByLabelText(/Report format/);
+  expect(format.value).toBe("short");
+  fireEvent.change(format,{target:{value:"full"}});
+  view.rerender(<ReportPage {...props}/>);
+  expect(format.value).toBe("full");
+  expect(article.querySelector("svg")).toBeTruthy();
+  expect(article.querySelector("table")).toBeNull();
+  fireEvent.click(view.getByLabelText("Detailed records"));
+  expect(article.querySelector("table")).toBeTruthy();
+  expect(article.textContent).toContain("2020-12-21");
+  expect(article.textContent).not.toMatch(/Private|Example treatment/);
+  fireEvent.click(view.getByLabelText(/Example treatment/));
+  expect(article.textContent).toContain("Example treatment");
 });

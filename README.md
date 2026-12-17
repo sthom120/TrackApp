@@ -1,6 +1,6 @@
 # Trace
 
-[Open Trace](https://trace-health-journal.sthom120.workers.dev/) · [Case study](CASE-STUDY.md) · [Release checks](RC-REPORT.md) · [Installation and recovery](RELEASE.md)
+[Open Trace](https://trace-health-journal.sthom120.workers.dev/) · [Case study](CASE-STUDY.md) · [Release checks](RC-REPORT.md) · [Installation and recovery](RELEASE.md) · [Android acceptance](ANDROID-ACCEPTANCE.md)
 
 Trace is a personal health journal for phones and computers. When symptoms change throughout the day, one daily score can miss the difference between a difficult morning and an easier afternoon. Trace lets you record what is happening now, return to an ongoing symptom and prepare a concise summary for an appointment.
 
@@ -72,7 +72,7 @@ Vitest, Testing Library and fake-indexeddb cover statistical logic, forms and pe
 
 ## Performance and limits
 
-The 1.1 candidate passed 103 automated tests. The root build loads 149.61 kB of compressed JavaScript initially and 9.59 kB for Insights and reporting. With 7,195 synthetic records in desktop Chrome, median History, Insights and report preview times were 98, 128 and 48 ms respectively. See the [benchmark results](RC-REPORT.md) for the 30-day and five-year workloads.
+The 1.1 candidate passed 105 automated tests. The root build loads 149.61 kB of compressed JavaScript initially and 9.67 kB for Insights and reporting. With 7,195 synthetic records in desktop Chrome, median History, Insights and report preview times were 98, 128 and 48 ms respectively. See the [benchmark results](RC-REPORT.md) for the 30-day and five-year workloads.
 
 The browser still holds the full journal in memory. Dense points can overlap. Older timestamps can lack the original zone. Browser print pagination and storage behaviour vary. Desktop emulation does not establish performance on a phone.
 
